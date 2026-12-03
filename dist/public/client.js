@@ -1,0 +1,2113 @@
+// =========================================================================
+// 【pulo-1day-1pic（一日一圖 1~31 日・日期對應桌布引擎）】
+// 互連配對：pulo-1day-1pic ⇄ pulo-desktop
+// 四組裝置參數完全獨立（desktop / phone / tablet / tv），各自擁有獨立鍵值與儲存
+// =========================================================================
+(function() {
+  if (window.__pulo1DayActive) return;
+
+  function deactivateOtherWallpaperEngine() {
+    if (typeof window.__puloDesktopDeactivate === 'function') {
+      try {
+        window.__puloDesktopDeactivate();
+      } catch (e) {}
+    }
+  }
+  deactivateOtherWallpaperEngine();
+
+  window.__pulo1DayActive = true;
+  window.__hfsWallpaperEngineInitialized = true;
+
+  const LOCAL_OVERRIDE_KEY = 'pulo_1day_admin_preview_v2';
+  const EMPTY_FOLDER_COOLDOWN_MS = 60000;
+  const PAUSED_STORAGE_KEY = 'pulo_1day_paused_v1';
+  const CONNECTED_DEVICES_KEY = 'pulo_1day_connected_devices_v1';
+  const DEVICE_TTL_MS = 20000;
+  const CLIENT_INSTANCE_ID = 'pulo1d_inst_' + Math.random().toString(36).slice(2, 10) + '_' + Date.now().toString(36);
+  const PRESENCE_ENDPOINT = '/plugins/pulo-1day-1pic/presence';
+  const VALID_CATS = ['desktop', 'phone', 'tablet', 'tv'];
+
+  function formatParamValue(val) {
+    const n = Number(val);
+    if (!Number.isFinite(n)) return String(val ?? '');
+    return n.toFixed(2).replace(/\.0+$/, '').replace(/(\.\d*?)0+$/, '$1');
+  }
+
+  function readPersistedPausedState() {
+    try {
+      return localStorage.getItem(PAUSED_STORAGE_KEY) === '1';
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function writePersistedPausedState(paused) {
+    try {
+      if (paused) {
+        localStorage.setItem(PAUSED_STORAGE_KEY, '1');
+      } else {
+        localStorage.removeItem(PAUSED_STORAGE_KEY);
+      }
+    } catch (e) {}
+  }
+
+  const DEFAULT_VALUES = {
+    overlayOpacity: 0.45,
+    darkModeOverlayOpacity: 0.72,
+    darkModeOpacity: 0.45,
+    mobileOverlayOpacity: 0.52,
+    mobileDarkOverlayOpacity: 0.82,
+    mobileContainerOpacity: 0.55,
+    tabletOverlayOpacity: 0.48,
+    tabletDarkOverlayOpacity: 0.75,
+    tabletContainerOpacity: 0.48,
+    tvOverlayOpacity: 0.45,
+    tvDarkOverlayOpacity: 0.72,
+    tvContainerOpacity: 0.45
+  };
+
+  const I18N = {
+    zh: {
+      btnLabel: '日影',
+      btnTooltip: '日影設定',
+      btnDisabledTooltip: '暫停中無法開啟日影設定',
+      pauseTooltip: '暫停日影桌布',
+      pauseActiveTooltip: '恢復日影桌布',
+      nextDayTooltip: '切換下一日預覽',
+      nextDayDisabledTooltip: '暫停中無法切換下一日',
+      modalTitle: '日影',
+      closeTitle: '✕',
+      envMobile: '手機端',
+      envTablet: '平板端',
+      envTv: '電視端',
+      envDesktop: '電腦端',
+      baselineTag: '基準',
+      connectedTag: '連線',
+      activeTag: '生效中',
+      previewNextDayBtn: '下一日',
+      backTodayBtn: '今日',
+      resetBtn: '還原',
+      saveBtn: '儲存',
+      savingBtn: '...',
+      params: {
+        overlayOpacity: '有黑底主題遮罩濃度',
+        darkModeOverlayOpacity: '無黑底主題黑紗濃度',
+        darkModeOpacity: '無黑底面板暗化濃度',
+        mobileOverlayOpacity: '有黑底主題遮罩濃度',
+        mobileDarkOverlayOpacity: '無黑底強效黑紗濃度',
+        mobileContainerOpacity: '無黑底面板暗化濃度',
+        tabletOverlayOpacity: '有黑底主題遮罩濃度',
+        tabletDarkOverlayOpacity: '無黑底主題黑紗濃度',
+        tabletContainerOpacity: '無黑底面板暗化濃度',
+        tvOverlayOpacity: '有黑底主題遮罩濃度',
+        tvDarkOverlayOpacity: '無黑底主題黑紗濃度',
+        tvContainerOpacity: '無黑底面板暗化濃度'
+      }
+    },
+    en: {
+      btnLabel: '日影',
+      btnTooltip: 'Daily Wallpaper Settings',
+      btnDisabledTooltip: 'Paused',
+      pauseTooltip: 'Pause Wallpaper',
+      pauseActiveTooltip: 'Resume Wallpaper',
+      nextDayTooltip: 'Preview Next Day',
+      nextDayDisabledTooltip: 'Paused',
+      modalTitle: '日影',
+      closeTitle: '✕',
+      envMobile: 'Mobile',
+      envTablet: 'Tablet',
+      envTv: 'TV',
+      envDesktop: 'Desktop',
+      baselineTag: 'Baseline',
+      connectedTag: 'Connected',
+      activeTag: 'Active',
+      previewNextDayBtn: 'Next',
+      backTodayBtn: 'Today',
+      resetBtn: 'Reset',
+      saveBtn: 'Save',
+      savingBtn: '...',
+      params: {
+        overlayOpacity: 'Native Dark Overlay',
+        darkModeOverlayOpacity: 'Auto Dark Overlay',
+        darkModeOpacity: 'Panel Dimming',
+        mobileOverlayOpacity: 'Native Dark Overlay',
+        mobileDarkOverlayOpacity: 'Auto Dark Overlay',
+        mobileContainerOpacity: 'Panel Dimming',
+        tabletOverlayOpacity: 'Native Dark Overlay',
+        tabletDarkOverlayOpacity: 'Auto Dark Overlay',
+        tabletContainerOpacity: 'Panel Dimming',
+        tvOverlayOpacity: 'Native Dark Overlay',
+        tvDarkOverlayOpacity: 'Auto Dark Overlay',
+        tvContainerOpacity: 'Panel Dimming'
+      }
+    }
+  };
+
+  function detectCurrentLang() {
+    if (window.HFS && typeof window.HFS.t === 'function') {
+      try {
+        const probeOptions = String(window.HFS.t('Options', 'Options') || '').trim();
+        const probeLogin = String(window.HFS.t('Login', 'Login') || '').trim();
+        if (probeOptions === 'Options' || probeLogin === 'Login') {
+          return 'en';
+        }
+        if (/[一-龥]/.test(probeOptions) || /[一-龥]/.test(probeLogin)) {
+          return 'zh';
+        }
+      } catch (e) {}
+    }
+
+    const buttons = Array.from(document.querySelectorAll('button')).filter(
+      b => !b.closest('#pulo-settings-backdrop') && !b.classList.contains('pulo-menubar-injected')
+    );
+    for (const btn of buttons) {
+      const txt = (btn.textContent || '').trim();
+      if (/^(Options|Login|Logout|Admin|Upload)$/i.test(txt)) return 'en';
+      if (/^(選項|登入|登出|管理|上傳)$/.test(txt)) return 'zh';
+    }
+
+    let langCode = '';
+    if (window.HFS && window.HFS.state && window.HFS.state.lang) {
+      langCode = String(window.HFS.state.lang);
+    }
+    if (!langCode && document.documentElement && document.documentElement.lang) {
+      langCode = document.documentElement.lang;
+    }
+    if (!langCode) {
+      langCode = navigator.language || navigator.userLanguage || 'en';
+    }
+
+    const lower = langCode.toLowerCase();
+    if (lower.includes('zh-tw') || lower.includes('zh-hk') || lower.includes('zh-mo') || lower.includes('hant') || lower === 'zh') {
+      return 'zh';
+    }
+    return 'en';
+  }
+
+  let currentLang = detectCurrentLang();
+  const t = () => I18N[currentLang] || I18N.en;
+
+  let latestServerOverrides = {};
+  let pluginSwitchSignature = null;
+  let configSignature = null;
+  let pluginWatchTimer = null;
+  let isPluginReloading = false;
+  let pendingRemoteConfig = null;
+
+  let remoteConnectedDevices = [];
+  let isSettingsModalOpening = false;
+  let lastRenderedStateKey = '';
+
+  const imageCache = new Map();
+  let currentDisplayedDay = -1;
+  let activeRequestedDay = -1;
+  let previewDayOverride = null;
+  let isTransitioning = false;
+  let pendingDayRequest = null;
+  let activeLayer = 0;
+  let resizeTimer = null;
+  let midnightCheckTimer = null;
+  let deviceHeartbeatTimer = null;
+  let themeObserver = null;
+  let isMeasuringTheme = false;
+  let wallpaperSystemStarted = false;
+  let noAvailableImagesUntil = 0;
+
+  function getServerPluginConfig() {
+    const baseCfg = (window.HFS && typeof window.HFS.getPluginConfig === 'function')
+      ? (window.HFS.getPluginConfig() || {})
+      : (window.PULO_1DAY_CONFIG || {});
+    return {
+      ...baseCfg,
+      ...latestServerOverrides
+    };
+  }
+
+  let verifiedAdminFromBackend = Boolean(getServerPluginConfig().isAdmin);
+  let verifiedAdminUsername = String(getServerPluginConfig().adminUsername || '').trim();
+
+  function getCurrentUsername() {
+    if (window.HFS && window.HFS.state && window.HFS.state.username) {
+      return String(window.HFS.state.username).trim();
+    }
+    return verifiedAdminUsername;
+  }
+
+  function hasLoggedInUser() {
+    if (window.HFS && window.HFS.state) {
+      return Boolean(window.HFS.state.username);
+    }
+    return false;
+  }
+
+  function hasAdminPermission() {
+    if (window.HFS && window.HFS.state && 'username' in window.HFS.state && !window.HFS.state.username) {
+      return false;
+    }
+    return Boolean(verifiedAdminFromBackend && (hasLoggedInUser() || verifiedAdminUsername));
+  }
+
+  function readAdminPreviewOverrides() {
+    if (!hasAdminPermission()) return {};
+    try {
+      const raw = localStorage.getItem(LOCAL_OVERRIDE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') return parsed;
+      }
+    } catch (e) {}
+    return {};
+  }
+
+  function writeAdminPreviewOverrides(obj) {
+    if (!hasAdminPermission()) return;
+    try {
+      localStorage.setItem(LOCAL_OVERRIDE_KEY, JSON.stringify(obj));
+    } catch (e) {}
+  }
+
+  function clearAdminPreviewOverrides() {
+    try {
+      localStorage.removeItem(LOCAL_OVERRIDE_KEY);
+    } catch (e) {}
+  }
+
+  function readMergedConfig() {
+    const latestServerCfg = getServerPluginConfig();
+    if (!hasAdminPermission()) {
+      clearAdminPreviewOverrides();
+      return {
+        ...DEFAULT_VALUES,
+        ...latestServerCfg
+      };
+    }
+    return {
+      ...DEFAULT_VALUES,
+      ...latestServerCfg,
+      ...readAdminPreviewOverrides()
+    };
+  }
+
+  const getNum = (val, fallback) => {
+    if (val === undefined || val === null || val === '') return fallback;
+    const n = Number(val);
+    return Number.isFinite(n) ? n : fallback;
+  };
+
+  const detectDeviceCategory = () => {
+    const vw = window.innerWidth || document.documentElement.clientWidth || 1280;
+    const vh = window.innerHeight || document.documentElement.clientHeight || 800;
+    const sw = (window.screen && window.screen.width) || vw;
+    const sh = (window.screen && window.screen.height) || vh;
+    const maxScreenSide = Math.max(sw, sh);
+    const maxViewportSide = Math.max(vw, vh);
+    const ua = navigator.userAgent || '';
+
+    const isSmartTvUa = /SmartTV|Tizen|Web0S|WebOS|BRAVIA|GoogleTV|Android TV|AppleTV|Roku|HbbTV|NetCast|AFT[A-Z0-9]+|CrKey/i.test(ua);
+    const uaDataMobile = navigator.userAgentData && typeof navigator.userAgentData.mobile === 'boolean'
+      ? navigator.userAgentData.mobile
+      : null;
+
+    const isPhoneUa = /iPhone|iPod|Android.*Mobile|Windows Phone|BlackBerry|Opera Mini/i.test(ua);
+    const isIPadUa = /iPad/i.test(ua) || (/Macintosh/i.test(ua) && (navigator.maxTouchPoints || 0) > 1);
+    const isAndroidTabletUa = /Android/i.test(ua) && !/Mobile/i.test(ua);
+    const hasTouch = (navigator.maxTouchPoints && navigator.maxTouchPoints > 0) || ('ontouchstart' in window);
+    const isCoarsePointer = typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
+
+    if (isSmartTvUa) return 'tv';
+    if (uaDataMobile === true || isPhoneUa) {
+      return 'phone';
+    }
+    if (isIPadUa || isAndroidTabletUa) {
+      return 'tablet';
+    }
+    if ((hasTouch || isCoarsePointer) && uaDataMobile === false && maxScreenSide <= 1440 && maxViewportSide <= 1440) {
+      return 'tablet';
+    }
+    return 'desktop';
+  };
+
+  const isMobileDevice = () => detectDeviceCategory() === 'phone';
+  let lastMobileState = isMobileDevice();
+
+  const shouldRotatePortraitImage = () => {
+    if (isMobileDevice()) return false;
+    const w = window.innerWidth || document.documentElement.clientWidth || 0;
+    const h = window.innerHeight || document.documentElement.clientHeight || 0;
+    return w >= h;
+  };
+
+  function getActiveDeviceProfile(cfg) {
+    const cat = detectDeviceCategory();
+    if (cat === 'phone') {
+      return {
+        category: 'phone',
+        nativeOverlay: getNum(cfg.mobileOverlayOpacity, DEFAULT_VALUES.mobileOverlayOpacity),
+        autoDarkOverlay: getNum(cfg.mobileDarkOverlayOpacity, DEFAULT_VALUES.mobileDarkOverlayOpacity),
+        autoDarkPanel: getNum(cfg.mobileContainerOpacity, DEFAULT_VALUES.mobileContainerOpacity)
+      };
+    }
+    if (cat === 'tablet') {
+      return {
+        category: 'tablet',
+        nativeOverlay: getNum(cfg.tabletOverlayOpacity, DEFAULT_VALUES.tabletOverlayOpacity),
+        autoDarkOverlay: getNum(cfg.tabletDarkOverlayOpacity, DEFAULT_VALUES.tabletDarkOverlayOpacity),
+        autoDarkPanel: getNum(cfg.tabletContainerOpacity, DEFAULT_VALUES.tabletContainerOpacity)
+      };
+    }
+    if (cat === 'tv') {
+      return {
+        category: 'tv',
+        nativeOverlay: getNum(cfg.tvOverlayOpacity, DEFAULT_VALUES.tvOverlayOpacity),
+        autoDarkOverlay: getNum(cfg.tvDarkOverlayOpacity, DEFAULT_VALUES.tvDarkOverlayOpacity),
+        autoDarkPanel: getNum(cfg.tvContainerOpacity, DEFAULT_VALUES.tvContainerOpacity)
+      };
+    }
+    return {
+      category: 'desktop',
+      nativeOverlay: getNum(cfg.overlayOpacity, DEFAULT_VALUES.overlayOpacity),
+      autoDarkOverlay: getNum(cfg.darkModeOverlayOpacity, DEFAULT_VALUES.darkModeOverlayOpacity),
+      autoDarkPanel: getNum(cfg.darkModeOpacity, DEFAULT_VALUES.darkModeOpacity)
+    };
+  }
+
+  let hfsCfg = readMergedConfig();
+  let folder = hfsCfg.folder || '/~/plugins/pulo-1day-1pic/images/';
+  let ext = hfsCfg.ext || '.webp';
+
+  function readConnectedDevicesMap() {
+    try {
+      const raw = localStorage.getItem(CONNECTED_DEVICES_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') return parsed;
+      }
+    } catch (e) {}
+    return {};
+  }
+
+  function writeConnectedDevicesMap(map) {
+    try {
+      localStorage.setItem(CONNECTED_DEVICES_KEY, JSON.stringify(map));
+    } catch (e) {}
+  }
+
+  function buildUsersByCategoryMap(connectedDevices) {
+    const usersByCat = {
+      desktop: [],
+      phone: [],
+      tablet: [],
+      tv: []
+    };
+    if (!Array.isArray(connectedDevices)) return usersByCat;
+
+    for (const dev of connectedDevices) {
+      if (!dev || !VALID_CATS.includes(dev.category)) continue;
+      const uname = String(dev.username || '').trim();
+      if (uname && !usersByCat[dev.category].includes(uname)) {
+        usersByCat[dev.category].push(uname);
+      }
+    }
+    return usersByCat;
+  }
+
+  function formatDeviceBadge(dict, cat, usersByCat) {
+    const deviceLabelMap = {
+      phone: dict.envMobile,
+      tablet: dict.envTablet,
+      tv: dict.envTv,
+      desktop: dict.envDesktop
+    };
+    const baseDeviceName = deviceLabelMap[cat] || dict.envDesktop;
+    const users = (usersByCat && Array.isArray(usersByCat[cat])) ? usersByCat[cat] : [];
+    if (users.length > 0) {
+      return `${users.join(', ')} · ${baseDeviceName}`;
+    }
+    return baseDeviceName;
+  }
+
+  function buildPresenceChipsHtml(dict, connectedCategories, connectedDevices) {
+    const usersByCat = buildUsersByCategoryMap(connectedDevices);
+    const orderedCats = [];
+    for (const cat of ['desktop', 'phone', 'tablet', 'tv']) {
+      if (connectedCategories.includes(cat)) {
+        orderedCats.push(cat);
+      }
+    }
+    return orderedCats.map(cat => {
+      const isBaseline = cat === 'desktop';
+      const chipText = formatDeviceBadge(dict, cat, usersByCat);
+      return `<span class="pulo-presence-chip ${isBaseline ? 'is-baseline' : 'is-remote'}"><span class="pulo-presence-dot"></span><span>${chipText}</span></span>`;
+    }).join('');
+  }
+
+  function buildConnectedStateSignature(categories, devices) {
+    const catPart = categories.slice().sort().join(',');
+    const devPart = devices
+      .map(d => `${d.category}:${d.username || ''}`)
+      .sort()
+      .join(',');
+    return `${catPart}||${devPart}`;
+  }
+
+  function refreshSettingsModalContent() {
+    if (!window.__pulo1DayActive || !hasAdminPermission()) return;
+    const backdrop = document.getElementById('pulo-settings-backdrop');
+    if (!backdrop) return;
+    const { categories: connectedCategories, devices: connectedDevices } = getActiveConnectedState();
+    const nextKey = buildConnectedStateSignature(connectedCategories, connectedDevices);
+    if (nextKey === lastRenderedStateKey) return;
+    lastRenderedStateKey = nextKey;
+
+    const dict = t();
+    const envSpan = backdrop.querySelector('#pulo-modal-env-text');
+    if (envSpan) {
+      envSpan.innerHTML = buildPresenceChipsHtml(dict, connectedCategories, connectedDevices);
+    }
+  }
+
+  function applyPresenceResponse(data) {
+    if (!hasAdminPermission() || !data || !data.ok) {
+      remoteConnectedDevices = [];
+      return null;
+    }
+    const prevSig = JSON.stringify(remoteConnectedDevices);
+    const nextDevices = [];
+    const seen = new Set();
+
+    if (Array.isArray(data.devices) && data.devices.length > 0) {
+      for (const item of data.devices) {
+        if (!item || !VALID_CATS.includes(item.category)) continue;
+        const uname = String(item.username || '').trim();
+        const key = `${uname}::${item.category}`;
+        if (!seen.has(key)) {
+          seen.add(key);
+          nextDevices.push({ username: uname, category: item.category });
+        }
+      }
+    } else if (Array.isArray(data.categories)) {
+      for (const cat of data.categories) {
+        if (!VALID_CATS.includes(cat)) continue;
+        const key = `::${cat}`;
+        if (!seen.has(key)) {
+          seen.add(key);
+          nextDevices.push({ username: '', category: cat });
+        }
+      }
+    }
+
+    remoteConnectedDevices = nextDevices;
+    const nextSig = JSON.stringify(remoteConnectedDevices);
+    if (prevSig !== nextSig && document.getElementById('pulo-settings-backdrop') && !isSettingsModalOpening) {
+      refreshSettingsModalContent();
+    }
+    return remoteConnectedDevices;
+  }
+
+  function syncRemotePresence(action = 'heartbeat') {
+    if (!hasAdminPermission()) {
+      remoteConnectedDevices = [];
+      return Promise.resolve(null);
+    }
+    const cat = detectDeviceCategory();
+    const payload = {
+      action,
+      clientId: CLIENT_INSTANCE_ID,
+      category: cat
+    };
+
+    if (window.HFS && typeof window.HFS.customRestCall === 'function') {
+      return Promise.resolve(window.HFS.customRestCall('presence', payload))
+        .then(data => applyPresenceResponse(data))
+        .catch(() => null);
+    }
+
+    if (typeof fetch !== 'function') return Promise.resolve(null);
+    const params = new URLSearchParams({
+      action,
+      clientId: CLIENT_INSTANCE_ID,
+      category: cat,
+      _: String(Date.now())
+    });
+    return fetch(`${PRESENCE_ENDPOINT}?${params.toString()}`, {
+      method: 'GET',
+      cache: 'no-store',
+      credentials: 'same-origin'
+    })
+      .then(res => (res && res.ok ? res.json() : null))
+      .then(data => applyPresenceResponse(data))
+      .catch(() => null);
+  }
+
+  function reportCurrentDeviceConnection() {
+    if (!window.__pulo1DayActive || document.hidden) return;
+    if (!hasAdminPermission()) {
+      const map = readConnectedDevicesMap();
+      if (map[CLIENT_INSTANCE_ID]) {
+        delete map[CLIENT_INSTANCE_ID];
+        writeConnectedDevicesMap(map);
+      }
+      remoteConnectedDevices = [];
+      return;
+    }
+
+    const now = Date.now();
+    const cat = detectDeviceCategory();
+    const uname = getCurrentUsername();
+    const map = readConnectedDevicesMap();
+
+    for (const id of Object.keys(map)) {
+      const entry = map[id];
+      if (!entry || typeof entry.lastSeen !== 'number' || (now - entry.lastSeen) > DEVICE_TTL_MS) {
+        delete map[id];
+      }
+    }
+
+    map[CLIENT_INSTANCE_ID] = {
+      category: cat,
+      username: uname,
+      lastSeen: now
+    };
+    writeConnectedDevicesMap(map);
+    syncRemotePresence('heartbeat');
+  }
+
+  function removeCurrentDeviceConnection() {
+    const map = readConnectedDevicesMap();
+    if (map[CLIENT_INSTANCE_ID]) {
+      delete map[CLIENT_INSTANCE_ID];
+      writeConnectedDevicesMap(map);
+    }
+    remoteConnectedDevices = [];
+    try {
+      const cat = detectDeviceCategory();
+      const payload = {
+        action: 'leave',
+        clientId: CLIENT_INSTANCE_ID,
+        category: cat
+      };
+      if (window.HFS && typeof window.HFS.customRestCall === 'function') {
+        Promise.resolve(window.HFS.customRestCall('presence', payload)).catch(() => {});
+      } else {
+        const url = `${PRESENCE_ENDPOINT}?action=leave&clientId=${encodeURIComponent(CLIENT_INSTANCE_ID)}&category=${encodeURIComponent(cat)}`;
+        if (navigator && typeof navigator.sendBeacon === 'function') {
+          navigator.sendBeacon(url);
+        } else if (typeof fetch === 'function') {
+          fetch(url, { method: 'GET', keepalive: true }).catch(() => {});
+        }
+      }
+    } catch (e) {}
+  }
+
+  function getActiveConnectedState() {
+    const categories = new Set(['desktop']);
+    const devices = [];
+    const seen = new Set();
+
+    const addDevice = (category, username) => {
+      if (!category || !VALID_CATS.includes(category)) return;
+      categories.add(category);
+      const uname = String(username || '').trim();
+      const key = `${uname}::${category}`;
+      if (!seen.has(key)) {
+        seen.add(key);
+        devices.push({ category, username: uname });
+      }
+    };
+
+    if (!hasAdminPermission()) {
+      return {
+        categories: Array.from(categories),
+        devices
+      };
+    }
+
+    const now = Date.now();
+    const currentCat = detectDeviceCategory();
+    const currentUser = getCurrentUsername();
+    const map = readConnectedDevicesMap();
+
+    if (currentCat) {
+      addDevice(currentCat, currentUser);
+    }
+
+    for (const dev of remoteConnectedDevices) {
+      if (dev && dev.category) {
+        addDevice(dev.category, dev.username);
+      }
+    }
+
+    for (const id of Object.keys(map)) {
+      const entry = map[id];
+      if (entry && typeof entry.lastSeen === 'number' && (now - entry.lastSeen) <= DEVICE_TTL_MS && entry.category) {
+        addDevice(entry.category, entry.username);
+      }
+    }
+
+    return {
+      categories: Array.from(categories),
+      devices
+    };
+  }
+
+  let layer1 = null;
+  let layer2 = null;
+  let overlayEl = null;
+  let hasNativeDarkTheme = false;
+  let isWallpaperPaused = readPersistedPausedState();
+
+  if (isWallpaperPaused) {
+    document.documentElement.classList.add('pulo-paused-mode');
+  }
+
+  function clearCustomContainerInlineStyles() {
+    document.querySelectorAll('#root, .app, main').forEach(el => {
+      el.style.removeProperty('background-color');
+    });
+  }
+
+  function applyDirectVisualStyles() {
+    if (!window.__pulo1DayActive || isWallpaperPaused) return;
+    const profile = getActiveDeviceProfile(hfsCfg);
+    const isAutoDark = !hasNativeDarkTheme;
+
+    const activeOverlayAlpha = isAutoDark ? profile.autoDarkOverlay : profile.nativeOverlay;
+    const activeContainerAlpha = isAutoDark ? profile.autoDarkPanel : 0;
+
+    if (overlayEl) {
+      overlayEl.style.removeProperty('opacity');
+      overlayEl.style.setProperty('background-color', `rgba(0, 0, 0, ${activeOverlayAlpha})`, 'important');
+    }
+
+    const containers = document.querySelectorAll('#root, .app, main');
+    containers.forEach(el => {
+      if (isAutoDark && activeContainerAlpha > 0) {
+        el.style.setProperty('background-color', `rgba(0, 0, 0, ${activeContainerAlpha})`, 'important');
+      } else {
+        el.style.removeProperty('background-color');
+      }
+    });
+  }
+
+  let pauseCleanupTimer = null;
+
+  function setWallpaperPausedState(paused) {
+    isWallpaperPaused = Boolean(paused);
+    writePersistedPausedState(isWallpaperPaused);
+
+    const htmlEl = document.documentElement;
+    if (pauseCleanupTimer) {
+      clearTimeout(pauseCleanupTimer);
+      pauseCleanupTimer = null;
+    }
+
+    if (isWallpaperPaused) {
+      const openedModal = document.getElementById('pulo-settings-backdrop');
+      if (openedModal) openedModal.remove();
+      const currentEl = activeLayer === 0 ? layer1 : layer2;
+      if (layer1) layer1.style.opacity = '0';
+      if (layer2) layer2.style.opacity = '0';
+      if (currentEl) {
+        currentEl.style.transform = 'scale(1.03)';
+      }
+      if (overlayEl) {
+        overlayEl.style.removeProperty('opacity');
+        overlayEl.style.setProperty('background-color', 'rgba(0, 0, 0, 0)', 'important');
+      }
+
+      htmlEl.classList.add('pulo-paused-mode');
+
+      pauseCleanupTimer = setTimeout(() => {
+        if (!window.__pulo1DayActive || !isWallpaperPaused) return;
+        htmlEl.classList.remove('hfs-custom-dark-mode');
+        if (overlayEl) {
+          overlayEl.style.removeProperty('background-color');
+          overlayEl.style.setProperty('opacity', '0', 'important');
+        }
+        clearCustomContainerInlineStyles();
+      }, 2500);
+    } else {
+      htmlEl.classList.remove('pulo-paused-mode');
+      if (overlayEl) {
+        overlayEl.style.removeProperty('opacity');
+      }
+      autoMeasureThemeExposure();
+
+      const currentEl = activeLayer === 0 ? layer1 : layer2;
+      if (currentEl && currentDisplayedDay !== -1) {
+        currentEl.style.transition = 'none';
+        currentEl.style.opacity = '0';
+        currentEl.style.transform = 'scale(1.08)';
+        void currentEl.offsetWidth;
+
+        currentEl.style.transition = '';
+        currentEl.style.opacity = '1';
+        currentEl.style.transform = 'scale(1)';
+      } else if (currentDisplayedDay === -1) {
+        switchToDayWallpaper(previewDayOverride !== null ? previewDayOverride : getTodayDayOfMonth(), true, true);
+      }
+    }
+    syncMenuBarButton();
+  }
+
+  function syncConfigFromHfs(reMeasure = false) {
+    if (!window.__pulo1DayActive) return;
+    hfsCfg = readMergedConfig();
+    if (hfsCfg.folder) folder = hfsCfg.folder;
+    if (hfsCfg.ext) ext = hfsCfg.ext;
+
+    const profile = getActiveDeviceProfile(hfsCfg);
+    const rootStyle = document.documentElement.style;
+    rootStyle.setProperty('--pulo-overlay-opacity', String(profile.nativeOverlay));
+    rootStyle.setProperty('--pulo-dark-overlay-opacity', String(profile.autoDarkOverlay));
+    rootStyle.setProperty('--pulo-dark-opacity', String(profile.autoDarkPanel));
+
+    if (isWallpaperPaused) return;
+
+    if (reMeasure) {
+      autoMeasureThemeExposure();
+    } else {
+      applyDirectVisualStyles();
+    }
+  }
+
+  syncConfigFromHfs(false);
+
+  function getTodayDayOfMonth() {
+    return new Date().getDate();
+  }
+
+  function parseRgbaColor(colorStr) {
+    if (!colorStr || colorStr === 'transparent') return { r: 0, g: 0, b: 0, a: 0 };
+    const match = colorStr.match(/rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)(?:\s*,\s*([\d.]+))?\s*\)/i);
+    if (!match) return { r: 0, g: 0, b: 0, a: 0 };
+    return {
+      r: parseFloat(match[1]),
+      g: parseFloat(match[2]),
+      b: parseFloat(match[3]),
+      a: match[4] !== undefined ? parseFloat(match[4]) : 1
+    };
+  }
+
+  function autoMeasureThemeExposure() {
+    if (!window.__pulo1DayActive || isWallpaperPaused || isMeasuringTheme) return;
+    isMeasuringTheme = true;
+
+    try {
+      const htmlEl = document.documentElement;
+      const wasDark = htmlEl.classList.contains('hfs-custom-dark-mode');
+
+      if (wasDark) {
+        htmlEl.classList.remove('hfs-custom-dark-mode');
+      }
+
+      clearCustomContainerInlineStyles();
+
+      const selectors = ['#root', '.app', 'main', '#app', '[role="main"]', 'body'];
+      let detectedNativeDark = false;
+      const currentPanelAlpha = getActiveDeviceProfile(hfsCfg).autoDarkPanel;
+
+      for (const sel of selectors) {
+        const el = document.querySelector(sel);
+        if (!el) continue;
+
+        const rect = el.getBoundingClientRect();
+        if (rect.width < 100 || rect.height < 100) continue;
+
+        const style = window.getComputedStyle(el);
+        const { r, g, b, a } = parseRgbaColor(style.backgroundColor);
+
+        const isScriptDefaultBodyBlack = (el === document.body && r === 0 && g === 0 && b === 0 && a === 1);
+        const isOurCustomContainerDark = (r === 0 && g === 0 && b === 0 && Math.abs(a - currentPanelAlpha) < 0.02);
+
+        if (a >= 0.45 && !isScriptDefaultBodyBlack && !isOurCustomContainerDark) {
+          const luminance = 0.299 * r + 0.587 * g + 0.114 * b;
+          if (luminance < 100) {
+            detectedNativeDark = true;
+          }
+          break;
+        }
+      }
+
+      hasNativeDarkTheme = detectedNativeDark;
+
+      if (!detectedNativeDark) {
+        htmlEl.classList.add('hfs-custom-dark-mode');
+      }
+
+      applyDirectVisualStyles();
+    } finally {
+      setTimeout(() => {
+        isMeasuringTheme = false;
+      }, 50);
+    }
+  }
+
+  function startThemeExposureObserver() {
+    if (themeObserver || !window.__pulo1DayActive) return;
+    let debounceTimer = null;
+
+    themeObserver = new MutationObserver(() => {
+      if (!window.__pulo1DayActive || isWallpaperPaused || isMeasuringTheme) return;
+      clearTimeout(debounceTimer);
+      debounceTimer = setTimeout(autoMeasureThemeExposure, 200);
+    });
+
+    themeObserver.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['class', 'data-theme', 'style']
+    });
+
+    if (document.head) {
+      themeObserver.observe(document.head, {
+        childList: true,
+        subtree: true
+      });
+    }
+
+    if (document.body) {
+      themeObserver.observe(document.body, {
+        attributes: true,
+        attributeFilter: ['class', 'data-theme', 'style']
+      });
+    }
+  }
+
+  function initLayers() {
+    if (!window.__pulo1DayActive) return;
+    if (layer1 && layer2) return;
+    if (!document.body) return;
+
+    syncConfigFromHfs(false);
+
+    layer1 = document.createElement('div');
+    layer2 = document.createElement('div');
+    layer1.className = 'bg-layer';
+    layer2.className = 'bg-layer';
+    layer1.id = 'bg-layer-1';
+
+    overlayEl = document.createElement('div');
+    overlayEl.className = 'bg-overlay';
+
+    document.body.appendChild(layer1);
+    document.body.appendChild(layer2);
+    document.body.appendChild(overlayEl);
+
+    if (isWallpaperPaused) {
+      document.documentElement.classList.add('pulo-paused-mode');
+      document.documentElement.classList.remove('hfs-custom-dark-mode');
+      overlayEl.style.setProperty('opacity', '0', 'important');
+    } else {
+      autoMeasureThemeExposure();
+    }
+    startThemeExposureObserver();
+  }
+
+  function createRotatedImageBlobUrl(img) {
+    return new Promise((resolve) => {
+      if (!img || !img.naturalWidth || !img.naturalHeight) {
+        resolve(null);
+        return;
+      }
+      try {
+        const canvas = document.createElement('canvas');
+        canvas.width = img.naturalHeight;
+        canvas.height = img.naturalWidth;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          resolve(null);
+          return;
+        }
+        ctx.translate(canvas.width, 0);
+        ctx.rotate(Math.PI / 2);
+        ctx.drawImage(img, 0, 0);
+
+        canvas.toBlob((blob) => {
+          if (blob) {
+            resolve(URL.createObjectURL(blob));
+          } else {
+            resolve(null);
+          }
+        }, 'image/webp', 0.92);
+      } catch (e) {
+        resolve(null);
+      }
+    });
+  }
+
+  function trimMemoryCache(keepDay) {
+    let guard = 0;
+    const maxIterations = imageCache.size + 2;
+    while (imageCache.size > 4 && guard < maxIterations) {
+      guard++;
+      const oldestKey = imageCache.keys().next().value;
+      if (oldestKey === undefined) break;
+      if (oldestKey !== keepDay) {
+        const oldItem = imageCache.get(oldestKey);
+        if (oldItem && oldItem.rotatedBlobUrl) {
+          URL.revokeObjectURL(oldItem.rotatedBlobUrl);
+        }
+        imageCache.delete(oldestKey);
+      } else {
+        const currentItem = imageCache.get(oldestKey);
+        imageCache.delete(oldestKey);
+        imageCache.set(oldestKey, currentItem);
+      }
+    }
+  }
+
+  function getOrLoadDayImage(dayNum) {
+    if (imageCache.has(dayNum)) {
+      const cached = imageCache.get(dayNum);
+      return Promise.resolve({ ...cached, success: true });
+    }
+
+    return new Promise((resolve) => {
+      const imgUrl = `${folder}${dayNum}${ext}`;
+      const img = new Image();
+
+      img.onload = async function() {
+        const isPortrait = img.naturalHeight > img.naturalWidth;
+        const allowRotate = shouldRotatePortraitImage();
+        let rotatedBlobUrl = null;
+
+        if (allowRotate && isPortrait) {
+          try {
+            rotatedBlobUrl = await createRotatedImageBlobUrl(img);
+          } catch (e) {}
+        }
+
+        const item = { num: dayNum, url: imgUrl, rotatedBlobUrl: rotatedBlobUrl };
+        noAvailableImagesUntil = 0;
+        imageCache.set(dayNum, item);
+        trimMemoryCache(dayNum);
+        resolve({ ...item, success: true });
+      };
+
+      img.onerror = function() {
+        resolve({ success: false });
+      };
+
+      img.src = imgUrl;
+    });
+  }
+
+  async function loadDayWithFallback(targetDay, forceRetry = false) {
+    const now = Date.now();
+    if (!forceRetry && noAvailableImagesUntil > now) {
+      return { success: false, cooledDown: true };
+    }
+
+    for (let offset = 0; offset < 31; offset++) {
+      if (!window.__pulo1DayActive) return { success: false };
+      let candidate = targetDay - offset;
+      if (candidate < 1) candidate += 31;
+      const res = await getOrLoadDayImage(candidate);
+      if (res.success) return res;
+    }
+
+    noAvailableImagesUntil = Date.now() + EMPTY_FOLDER_COOLDOWN_MS;
+    return { success: false, cooledDown: false };
+  }
+
+  function getNextPreviewDayNumber() {
+    const anchorDay = previewDayOverride !== null
+      ? previewDayOverride
+      : (currentDisplayedDay > 0 ? currentDisplayedDay : (activeRequestedDay > 0 ? activeRequestedDay : getTodayDayOfMonth()));
+    return anchorDay >= 31 ? 1 : anchorDay + 1;
+  }
+
+  async function updateCurrentWallpaper(forceCrossfade = false) {
+    if (!window.__pulo1DayActive) return;
+    if (currentDisplayedDay === -1 || !imageCache.has(currentDisplayedDay) || !layer1 || !layer2) return;
+    const item = imageCache.get(currentDisplayedDay);
+    const allowRotate = shouldRotatePortraitImage();
+
+    if (allowRotate && !item.rotatedBlobUrl) {
+      const img = new Image();
+      img.onload = async () => {
+        if (!window.__pulo1DayActive || !layer1 || !layer2) return;
+        if (img.naturalHeight > img.naturalWidth) {
+          item.rotatedBlobUrl = await createRotatedImageBlobUrl(img);
+          const currentEl = activeLayer === 0 ? layer1 : layer2;
+          const useRotated = shouldRotatePortraitImage() && item.rotatedBlobUrl;
+          currentEl.style.backgroundImage = `url('${useRotated ? item.rotatedBlobUrl : item.url}')`;
+        }
+      };
+      img.src = item.url;
+    }
+
+    const targetUrl = (allowRotate && item.rotatedBlobUrl) || item.url;
+    const currentEl = activeLayer === 0 ? layer1 : layer2;
+    if (forceCrossfade) {
+      const nextEl = activeLayer === 0 ? layer2 : layer1;
+      nextEl.style.transition = 'none';
+      nextEl.style.opacity = isWallpaperPaused ? '0' : '1';
+      nextEl.style.transform = 'scale(1.06)';
+      nextEl.style.backgroundImage = `url('${targetUrl}')`;
+      void nextEl.offsetWidth;
+      nextEl.style.transition = '';
+      nextEl.style.opacity = isWallpaperPaused ? '0' : '1';
+      nextEl.style.transform = 'scale(1)';
+      currentEl.style.opacity = '0';
+      activeLayer = activeLayer === 0 ? 1 : 0;
+    } else {
+      currentEl.style.backgroundImage = `url('${targetUrl}')`;
+    }
+  }
+
+  async function switchToDayWallpaper(targetDay, instant = false, forceRetry = false) {
+    if (!window.__pulo1DayActive || !layer1 || !layer2) return;
+    if (isTransitioning) {
+      pendingDayRequest = { targetDay, instant, forceRetry };
+      return;
+    }
+    isTransitioning = true;
+    let scheduledUnlock = false;
+
+    try {
+      const res = await loadDayWithFallback(targetDay, forceRetry);
+      if (!window.__pulo1DayActive || !layer1 || !layer2) {
+        return;
+      }
+      if (!res.success) {
+        return;
+      }
+
+      activeRequestedDay = res.num;
+      const allowRotate = shouldRotatePortraitImage();
+      const targetUrl = (allowRotate && res.rotatedBlobUrl) || res.url;
+
+      if (instant || currentDisplayedDay === -1) {
+        currentDisplayedDay = res.num;
+        activeLayer = 0;
+        layer1.style.transition = 'none';
+        layer1.style.opacity = isWallpaperPaused ? '0' : '1';
+        layer1.style.transform = 'scale(1)';
+        layer1.style.backgroundImage = `url('${targetUrl}')`;
+        void layer1.offsetWidth;
+        layer1.style.transition = '';
+        return;
+      }
+
+      if (res.num === currentDisplayedDay) {
+        return;
+      }
+
+      const currentEl = activeLayer === 0 ? layer1 : layer2;
+      const nextEl = activeLayer === 0 ? layer2 : layer1;
+
+      nextEl.style.transition = 'none';
+      nextEl.style.opacity = '0';
+      nextEl.style.transform = 'scale(1.08)';
+      nextEl.style.backgroundImage = `url('${targetUrl}')`;
+      void nextEl.offsetWidth;
+
+      nextEl.style.transition = '';
+      nextEl.style.opacity = isWallpaperPaused ? '0' : '1';
+      nextEl.style.transform = 'scale(1)';
+
+      currentEl.style.opacity = '0';
+      currentEl.style.transform = 'scale(1.03)';
+
+      activeLayer = activeLayer === 0 ? 1 : 0;
+      currentDisplayedDay = res.num;
+
+      scheduledUnlock = true;
+      setTimeout(() => {
+        isTransitioning = false;
+        if (!window.__pulo1DayActive) return;
+        if (pendingDayRequest) {
+          const nextReq = pendingDayRequest;
+          pendingDayRequest = null;
+          switchToDayWallpaper(nextReq.targetDay, nextReq.instant, nextReq.forceRetry);
+        }
+      }, 2520);
+    } finally {
+      if (!scheduledUnlock) {
+        isTransitioning = false;
+        if (window.__pulo1DayActive && pendingDayRequest) {
+          const nextReq = pendingDayRequest;
+          pendingDayRequest = null;
+          switchToDayWallpaper(nextReq.targetDay, nextReq.instant, nextReq.forceRetry);
+        }
+      }
+    }
+  }
+
+  function startMidnightWatcher() {
+    if (midnightCheckTimer || !window.__pulo1DayActive) return;
+    midnightCheckTimer = setInterval(() => {
+      if (!window.__pulo1DayActive || previewDayOverride !== null) return;
+      const today = getTodayDayOfMonth();
+      if (today !== activeRequestedDay) {
+        switchToDayWallpaper(today, false, false);
+      }
+    }, 30000);
+  }
+
+  async function refreshBackendState() {
+    if (!window.__pulo1DayActive) return;
+    if (!window.HFS || typeof window.HFS.customRestCall !== 'function') return;
+    try {
+      const res = await window.HFS.customRestCall('getState');
+      if (!window.__pulo1DayActive) return;
+      if (res && typeof res.isAdmin === 'boolean') {
+        verifiedAdminFromBackend = res.isAdmin;
+      }
+      if (res && typeof res.adminUsername === 'string') {
+        verifiedAdminUsername = res.adminUsername.trim();
+      }
+      if (res && res.config && typeof res.config === 'object') {
+        latestServerOverrides = { ...latestServerOverrides, ...res.config };
+        configSignature = buildConfigSignature(latestServerOverrides);
+        syncConfigFromHfs(true);
+      }
+    } catch (e) {}
+  }
+
+  async function initWallpaperSystem() {
+    deactivateOtherWallpaperEngine();
+    if (!window.__pulo1DayActive || wallpaperSystemStarted) return;
+    wallpaperSystemStarted = true;
+
+    await refreshBackendState();
+    if (!window.__pulo1DayActive) return;
+
+    syncConfigFromHfs(false);
+    initLayers();
+    if (!isWallpaperPaused) {
+      autoMeasureThemeExposure();
+    }
+
+    const today = getTodayDayOfMonth();
+    await switchToDayWallpaper(today, true, true);
+    if (!window.__pulo1DayActive) return;
+
+    startMidnightWatcher();
+  }
+
+  const PARAM_DEFS = [
+    { key: 'overlayOpacity', min: 0, max: 1, step: 0.05, isSlider: true, scope: 'desktop-native', deviceGroup: 'desktop' },
+    { key: 'darkModeOverlayOpacity', min: 0, max: 1, step: 0.05, isSlider: true, scope: 'desktop-auto', deviceGroup: 'desktop' },
+    { key: 'darkModeOpacity', min: 0, max: 1, step: 0.05, isSlider: true, scope: 'desktop-auto', deviceGroup: 'desktop' },
+
+    { key: 'mobileOverlayOpacity', min: 0, max: 1, step: 0.05, isSlider: true, scope: 'phone-native', deviceGroup: 'phone' },
+    { key: 'mobileDarkOverlayOpacity', min: 0, max: 1, step: 0.05, isSlider: true, scope: 'phone-auto', deviceGroup: 'phone' },
+    { key: 'mobileContainerOpacity', min: 0, max: 1, step: 0.05, isSlider: true, scope: 'phone-auto', deviceGroup: 'phone' },
+
+    { key: 'tabletOverlayOpacity', min: 0, max: 1, step: 0.05, isSlider: true, scope: 'tablet-native', deviceGroup: 'tablet' },
+    { key: 'tabletDarkOverlayOpacity', min: 0, max: 1, step: 0.05, isSlider: true, scope: 'tablet-auto', deviceGroup: 'tablet' },
+    { key: 'tabletContainerOpacity', min: 0, max: 1, step: 0.05, isSlider: true, scope: 'tablet-auto', deviceGroup: 'tablet' },
+
+    { key: 'tvOverlayOpacity', min: 0, max: 1, step: 0.05, isSlider: true, scope: 'tv-native', deviceGroup: 'tv' },
+    { key: 'tvDarkOverlayOpacity', min: 0, max: 1, step: 0.05, isSlider: true, scope: 'tv-auto', deviceGroup: 'tv' },
+    { key: 'tvContainerOpacity', min: 0, max: 1, step: 0.05, isSlider: true, scope: 'tv-auto', deviceGroup: 'tv' }
+  ];
+
+  function isParamVisibleForConnectedDevices(def, connectedCategories) {
+    if (def.scope === 'all' || def.deviceGroup === 'all') return true;
+    return connectedCategories.includes(def.deviceGroup);
+  }
+
+  function isParamActiveNow(scope) {
+    if (scope === 'all') return true;
+    const cat = detectDeviceCategory();
+    const isAutoDark = !hasNativeDarkTheme;
+    if (scope === 'desktop-native') return cat === 'desktop' && !isAutoDark;
+    if (scope === 'desktop-auto') return cat === 'desktop' && isAutoDark;
+    if (scope === 'phone-native') return cat === 'phone' && !isAutoDark;
+    if (scope === 'phone-auto') return cat === 'phone' && isAutoDark;
+    if (scope === 'tablet-native') return cat === 'tablet' && !isAutoDark;
+    if (scope === 'tablet-auto') return cat === 'tablet' && isAutoDark;
+    if (scope === 'tv-native') return cat === 'tv' && !isAutoDark;
+    if (scope === 'tv-auto') return cat === 'tv' && isAutoDark;
+    return false;
+  }
+
+  function applyRemoteConfigNow(cfg) {
+    if (!window.__pulo1DayActive || !cfg || typeof cfg !== 'object') return;
+    latestServerOverrides = { ...latestServerOverrides, ...cfg };
+    configSignature = buildConfigSignature(latestServerOverrides);
+    syncConfigFromHfs(true);
+  }
+
+  function openSettingsModal() {
+    if (isSettingsModalOpening) return;
+    isSettingsModalOpening = true;
+    try {
+      deactivateOtherWallpaperEngine();
+      if (!window.__pulo1DayActive || !hasAdminPermission() || isWallpaperPaused) return;
+      const existing = document.getElementById('pulo-settings-backdrop');
+      if (existing) existing.remove();
+
+      currentLang = detectCurrentLang();
+      const dict = t();
+      const currentVals = readMergedConfig();
+      reportCurrentDeviceConnection();
+      const { categories: connectedCategories, devices: connectedDevices } = getActiveConnectedState();
+      lastRenderedStateKey = buildConnectedStateSignature(connectedCategories, connectedDevices);
+      setTimeout(() => {
+        if (window.__pulo1DayActive && document.getElementById('pulo-settings-backdrop')) {
+          syncRemotePresence('status');
+        }
+      }, 60);
+
+      const usersByCat = buildUsersByCategoryMap(connectedDevices);
+      const presenceChipsHtml = buildPresenceChipsHtml(dict, connectedCategories, connectedDevices);
+
+      const backdrop = document.createElement('div');
+      backdrop.id = 'pulo-settings-backdrop';
+      backdrop.className = 'pulo-modal-backdrop';
+
+      const modal = document.createElement('div');
+      modal.className = 'pulo-modal-card';
+
+      const header = document.createElement('div');
+      header.className = 'pulo-modal-header';
+
+      const titleWrap = document.createElement('div');
+      titleWrap.className = 'pulo-modal-title-wrap';
+      titleWrap.innerHTML = `
+        <span class="pulo-modal-title">${dict.modalTitle}</span>
+        <div class="pulo-modal-env" id="pulo-modal-env-text">${presenceChipsHtml}</div>
+      `;
+
+      const closeBtn = document.createElement('button');
+      closeBtn.type = 'button';
+      closeBtn.className = 'pulo-modal-close';
+      closeBtn.title = dict.closeTitle;
+      closeBtn.textContent = '✕';
+
+      header.appendChild(titleWrap);
+      header.appendChild(closeBtn);
+
+      const body = document.createElement('div');
+      body.className = 'pulo-modal-body';
+
+      const inputsMap = {};
+      const visibleDefs = PARAM_DEFS.filter(def => isParamVisibleForConnectedDevices(def, connectedCategories));
+      let lastRenderedGroup = '';
+
+      visibleDefs.forEach(def => {
+        if (def.deviceGroup && def.deviceGroup !== 'all' && def.deviceGroup !== lastRenderedGroup) {
+          lastRenderedGroup = def.deviceGroup;
+          const sectionHeader = document.createElement('div');
+          sectionHeader.className = 'pulo-group-header';
+
+          const groupTitleSpan = document.createElement('span');
+          groupTitleSpan.className = 'pulo-group-title';
+          groupTitleSpan.textContent = formatDeviceBadge(dict, def.deviceGroup, usersByCat);
+
+          const groupRoleTag = document.createElement('span');
+          groupRoleTag.className = 'pulo-group-role ' + (def.deviceGroup === 'desktop' ? 'is-baseline' : 'is-connected');
+          groupRoleTag.textContent = def.deviceGroup === 'desktop' ? dict.baselineTag : dict.connectedTag;
+
+          sectionHeader.appendChild(groupTitleSpan);
+          sectionHeader.appendChild(groupRoleTag);
+          body.appendChild(sectionHeader);
+        }
+
+        const activeNow = isParamActiveNow(def.scope);
+        const row = document.createElement('div');
+        row.className = 'pulo-field-row' + (activeNow ? ' pulo-field-active' : '');
+
+        const labelWrap = document.createElement('div');
+        labelWrap.className = 'pulo-field-label-wrap';
+
+        const label = document.createElement('label');
+        label.className = 'pulo-field-label';
+        const baseParamTitle = dict.params[def.key] || def.key;
+        const titleTextNode = document.createElement('span');
+        titleTextNode.textContent = baseParamTitle;
+        label.appendChild(titleTextNode);
+
+        if (activeNow) {
+          const activeTag = document.createElement('span');
+          activeTag.className = 'pulo-active-tag';
+          activeTag.textContent = dict.activeTag;
+          label.appendChild(activeTag);
+        }
+
+        const valBadge = document.createElement('span');
+        valBadge.className = 'pulo-field-badge';
+        valBadge.textContent = formatParamValue(currentVals[def.key]);
+
+        labelWrap.appendChild(label);
+        if (def.isSlider) {
+          labelWrap.appendChild(valBadge);
+        }
+
+        const input = document.createElement('input');
+        input.type = def.isSlider ? 'range' : 'number';
+        input.className = def.isSlider ? 'pulo-field-range' : 'pulo-field-number';
+        input.min = String(def.min);
+        input.max = String(def.max);
+        input.step = String(def.step);
+        input.value = String(currentVals[def.key]);
+
+        input.addEventListener('input', () => {
+          if (!window.__pulo1DayActive || !hasAdminPermission()) return;
+          const numVal = Number(input.value);
+          if (!Number.isFinite(numVal)) return;
+          if (def.isSlider) {
+            valBadge.textContent = formatParamValue(numVal);
+          }
+
+          const overrides = readAdminPreviewOverrides();
+          overrides[def.key] = numVal;
+          writeAdminPreviewOverrides(overrides);
+
+          syncConfigFromHfs(true);
+        });
+
+        inputsMap[def.key] = { input, valBadge, def };
+        row.appendChild(labelWrap);
+        row.appendChild(input);
+        body.appendChild(row);
+      });
+
+      const footer = document.createElement('div');
+      footer.className = 'pulo-modal-footer';
+
+      const updateEnvHeader = () => {
+        const envSpan = document.getElementById('pulo-modal-env-text');
+        if (envSpan) {
+          const { categories: latestCats, devices: latestDevs } = getActiveConnectedState();
+          envSpan.innerHTML = buildPresenceChipsHtml(dict, latestCats, latestDevs);
+        }
+      };
+
+      const nextDayBtn = document.createElement('button');
+      nextDayBtn.type = 'button';
+      nextDayBtn.className = 'pulo-btn pulo-btn-secondary';
+      nextDayBtn.textContent = dict.previewNextDayBtn;
+      nextDayBtn.disabled = isWallpaperPaused;
+      nextDayBtn.onclick = async () => {
+        if (isWallpaperPaused) return;
+        const nextDay = getNextPreviewDayNumber();
+        previewDayOverride = nextDay;
+        await switchToDayWallpaper(nextDay, false, true);
+        updateEnvHeader();
+      };
+
+      const backTodayBtn = document.createElement('button');
+      backTodayBtn.type = 'button';
+      backTodayBtn.className = 'pulo-btn pulo-btn-secondary';
+      backTodayBtn.textContent = dict.backTodayBtn;
+      backTodayBtn.disabled = isWallpaperPaused;
+      backTodayBtn.onclick = async () => {
+        if (isWallpaperPaused) return;
+        previewDayOverride = null;
+        await switchToDayWallpaper(getTodayDayOfMonth(), false, true);
+        updateEnvHeader();
+      };
+
+      const resetBtn = document.createElement('button');
+      resetBtn.type = 'button';
+      resetBtn.className = 'pulo-btn pulo-btn-secondary';
+      resetBtn.textContent = dict.resetBtn;
+      resetBtn.onclick = () => {
+        clearAdminPreviewOverrides();
+        const restored = readMergedConfig();
+        Object.keys(inputsMap).forEach(key => {
+          const { input, valBadge, def } = inputsMap[key];
+          input.value = String(restored[def.key]);
+          if (def.isSlider) {
+            valBadge.textContent = formatParamValue(restored[def.key]);
+          }
+        });
+        syncConfigFromHfs(true);
+      };
+
+      footer.appendChild(nextDayBtn);
+      footer.appendChild(backTodayBtn);
+      footer.appendChild(resetBtn);
+
+      if (window.HFS && typeof window.HFS.customRestCall === 'function') {
+        const saveServerBtn = document.createElement('button');
+        saveServerBtn.type = 'button';
+        saveServerBtn.className = 'pulo-btn pulo-btn-primary';
+        saveServerBtn.textContent = dict.saveBtn;
+        saveServerBtn.onclick = async () => {
+          const payload = {};
+          Object.keys(inputsMap).forEach(key => {
+            const { input, def } = inputsMap[key];
+            payload[def.key] = Number(input.value);
+          });
+          saveServerBtn.disabled = true;
+          saveServerBtn.textContent = dict.savingBtn;
+          try {
+            const res = await window.HFS.customRestCall('saveConfig', payload);
+            if (res && res.ok) {
+              clearAdminPreviewOverrides();
+              const savedCfg = res.config || payload;
+              latestServerOverrides = { ...latestServerOverrides, ...savedCfg };
+              configSignature = buildConfigSignature(latestServerOverrides);
+              pendingRemoteConfig = null;
+              syncConfigFromHfs(true);
+            }
+          } catch (err) {
+          } finally {
+            saveServerBtn.disabled = false;
+            saveServerBtn.textContent = dict.saveBtn;
+          }
+        };
+        footer.appendChild(saveServerBtn);
+      }
+
+      const closeModal = async () => {
+        backdrop.remove();
+        if (pendingRemoteConfig) {
+          const cfgToApply = pendingRemoteConfig;
+          pendingRemoteConfig = null;
+          applyRemoteConfigNow(cfgToApply);
+        }
+        if (previewDayOverride !== null) {
+          previewDayOverride = null;
+          if (!isWallpaperPaused) {
+            await switchToDayWallpaper(getTodayDayOfMonth(), false, false);
+          }
+        }
+      };
+
+      closeBtn.onclick = closeModal;
+      backdrop.addEventListener('click', (e) => {
+        if (e.target === backdrop) closeModal();
+      });
+
+      modal.appendChild(header);
+      modal.appendChild(body);
+      modal.appendChild(footer);
+      backdrop.appendChild(modal);
+      document.body.appendChild(backdrop);
+    } finally {
+      isSettingsModalOpening = false;
+    }
+  }
+
+  const PULO_PLUGIN_BTN_ORDER = 1;
+
+  function isVisibleElement(el) {
+    if (!el || !el.isConnected) return false;
+    const style = window.getComputedStyle(el);
+    if (style.display === 'none' || style.visibility === 'hidden' || parseFloat(style.opacity) === 0) {
+      return false;
+    }
+    const rect = el.getBoundingClientRect();
+    return rect.width > 0 && rect.height > 0;
+  }
+
+  function isPluginInjectedBtn(el) {
+    if (!el) return false;
+    return (
+      el.classList.contains('pulo-menubar-group') ||
+      el.classList.contains('pulo-menubar-injected') ||
+      el.hasAttribute('data-pulo-plugin-btn') ||
+      Boolean(el.closest('[data-pulo-plugin-btn]'))
+    );
+  }
+
+  function findNavigationRowAnchor() {
+    const viewportW = window.innerWidth || document.documentElement.clientWidth || 1280;
+    const candidates = Array.from(document.querySelectorAll(
+      'header button, header a, #menu-bar button, #menu-bar a, .menu-bar button, .menu-bar a, .top-bar button, .top-bar a, #top-bar button, #top-bar a, nav button, nav a, [role="banner"] button, [role="navigation"] button'
+    )).filter(el => {
+      if (isPluginInjectedBtn(el) || !isVisibleElement(el)) return false;
+      if (el.closest('#pulo-settings-backdrop')) return false;
+      if (el.closest('[class*="file"], [class*="item"], [class*="card"], [class*="grid"], [class*="list"]')) {
+        const inHeader = el.closest('header, nav, #menu-bar, .menu-bar, .top-bar, #top-bar, [role="banner"], [role="navigation"]');
+        if (!inHeader) return false;
+      }
+      const rect = el.getBoundingClientRect();
+      if (rect.top < 0 || rect.top > 110) return false;
+      if (rect.left > viewportW * 0.85) return false;
+      return true;
+    });
+
+    for (const btn of candidates) {
+      const label = [
+        btn.getAttribute('title') || '',
+        btn.getAttribute('aria-label') || '',
+        btn.textContent || '',
+        btn.className || ''
+      ].join(' ');
+      if (/返回|上一層|首頁|主頁|磚塊|方塊|網格|縮圖|清單|列表|back|up|parent|home|root|tile|tiles|brick|grid|list|view-mode|view_mode/i.test(label)) {
+        return btn;
+      }
+      const icon = btn.querySelector('svg, .icon, i');
+      if (icon) {
+        const iconHint = [
+          icon.getAttribute('class') || '',
+          icon.getAttribute('data-icon') || '',
+          icon.getAttribute('aria-label') || ''
+        ].join(' ');
+        if (/arrow-left|back|home|house|grid|tile|brick|list|bars|menu|layout|th-large|apps/i.test(iconHint)) {
+          return btn;
+        }
+      }
+    }
+
+    if (candidates.length === 0) return null;
+    candidates.sort((a, b) => {
+      const ra = a.getBoundingClientRect();
+      const rb = b.getBoundingClientRect();
+      if (Math.abs(ra.top - rb.top) > 12) return ra.top - rb.top;
+      return ra.left - rb.left;
+    });
+    return candidates[0];
+  }
+
+  function findRowContainerForButton(btn) {
+    if (!btn || !btn.parentElement) return null;
+    let curr = btn.parentElement;
+    while (curr && curr !== document.body && curr !== document.documentElement) {
+      const style = window.getComputedStyle(curr);
+      const isFlexRow = (style.display === 'flex' || style.display === 'inline-flex') &&
+        (style.flexDirection === 'row' || style.flexDirection === 'row-reverse' || !style.flexDirection);
+      const rect = curr.getBoundingClientRect();
+      if (isFlexRow && rect.height > 0 && rect.height <= 90) {
+        return curr;
+      }
+      curr = curr.parentElement;
+    }
+    return btn.parentElement;
+  }
+
+  function placePluginBtnInNavRow(groupEl, anchorBtn) {
+    if (!groupEl || !anchorBtn) return;
+    const rowContainer = findRowContainerForButton(anchorBtn) || anchorBtn.parentElement;
+    if (!rowContainer) return;
+
+    rowContainer.classList.add('pulo-menubar-host-row');
+
+    const rowButtons = Array.from(rowContainer.querySelectorAll('button, a')).filter(el => {
+      if (isPluginInjectedBtn(el) || !isVisibleElement(el)) return false;
+      const r = el.getBoundingClientRect();
+      return r.width > 0 && r.height > 0;
+    });
+
+    let firstNativeBtn = anchorBtn;
+    let minLeft = Infinity;
+    for (const b of rowButtons) {
+      const left = b.getBoundingClientRect().left;
+      if (left < minLeft) {
+        minLeft = left;
+        firstNativeBtn = b;
+      }
+    }
+
+    let insertTarget = firstNativeBtn;
+    while (insertTarget && insertTarget.parentElement && insertTarget.parentElement !== rowContainer) {
+      insertTarget = insertTarget.parentElement;
+    }
+
+    if (insertTarget && insertTarget.parentElement === rowContainer) {
+      if (insertTarget.previousElementSibling !== groupEl) {
+        insertTarget.insertAdjacentElement('beforebegin', groupEl);
+      }
+    } else if (rowContainer.firstElementChild !== groupEl) {
+      rowContainer.insertAdjacentElement('afterbegin', groupEl);
+    }
+
+    moveDirectoryStatsToFarRight(rowContainer);
+  }
+
+  function isDirectoryStatsElement(el) {
+    if (!el || isPluginInjectedBtn(el)) return false;
+    if (el.matches('button, a, input, select, textarea')) return false;
+    if (el.querySelector('button, a, input, select, textarea')) return false;
+    const text = (el.textContent || '').trim();
+    if (!text || text.length > 40) return false;
+    return /(?:^|\s)\d+\s*(?:個資料夾|個檔案|項|folder|folders|file|files|item|items)/i.test(text);
+  }
+
+  function moveDirectoryStatsToFarRight(refContainer) {
+    const searchRoots = [];
+    if (refContainer) searchRoots.push(refContainer);
+    if (refContainer && refContainer.parentElement) searchRoots.push(refContainer.parentElement);
+    const topHeader = refContainer ? refContainer.closest('header, #menu-bar, .menu-bar, .top-bar, #top-bar, nav') : null;
+    if (topHeader && !searchRoots.includes(topHeader)) searchRoots.push(topHeader);
+
+    for (const root of searchRoots) {
+      const statsEl = Array.from(root.querySelectorAll('div, span, p, small')).find(el => {
+        if (!isVisibleElement(el) || !isDirectoryStatsElement(el)) return false;
+        const rect = el.getBoundingClientRect();
+        return rect.top >= 0 && rect.top < 180;
+      });
+      if (statsEl) {
+        statsEl.classList.add('pulo-dir-stats-right');
+        statsEl.style.setProperty('margin-left', 'auto', 'important');
+        statsEl.style.setProperty('white-space', 'nowrap', 'important');
+        const parent = statsEl.parentElement;
+        if (parent && parent.lastElementChild !== statsEl) {
+          const parentStyle = window.getComputedStyle(parent);
+          if (parentStyle.display === 'flex' || parentStyle.display === 'inline-flex') {
+            parent.appendChild(statsEl);
+          }
+        }
+        break;
+      }
+    }
+  }
+
+  function createSettingsButton(refBtnClass, dict) {
+    const btn = document.createElement('button');
+    btn.id = 'pulo-menubar-btn';
+    btn.type = 'button';
+    btn.disabled = isWallpaperPaused;
+    btn.hidden = isWallpaperPaused;
+    btn.title = dict.btnTooltip;
+    btn.onclick = (e) => {
+      if (isWallpaperPaused) {
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
+      openSettingsModal();
+    };
+    btn.className = (refBtnClass ? refBtnClass + ' ' : '') + 'pulo-menubar-injected' + (isWallpaperPaused ? ' is-hidden-when-paused' : '');
+
+    const textSpan = document.createElement('span');
+    textSpan.className = 'pulo-btn-label-text';
+    textSpan.textContent = dict.btnLabel;
+    btn.appendChild(textSpan);
+    return btn;
+  }
+
+  function syncMenuBarButton() {
+    if (!window.__pulo1DayActive) return;
+
+    const newLang = detectCurrentLang();
+    const langChanged = (newLang !== currentLang);
+    currentLang = newLang;
+    const dict = t();
+    const isAdmin = hasAdminPermission();
+
+    const allDomGroups = Array.from(document.querySelectorAll('.pulo-menubar-group'));
+    const allDomBtns = Array.from(document.querySelectorAll('.pulo-menubar-injected'));
+
+    if (!isAdmin) {
+      clearAdminPreviewOverrides();
+      const openedModal = document.getElementById('pulo-settings-backdrop');
+      if (openedModal) openedModal.remove();
+    }
+
+    let primaryGroup = document.getElementById('pulo-menubar-group');
+    allDomGroups.forEach(el => {
+      if (!document.body.contains(el) || el !== primaryGroup) {
+        el.remove();
+      }
+    });
+    allDomBtns.forEach(el => {
+      if (!el.closest('#pulo-menubar-group')) {
+        el.remove();
+      }
+    });
+    primaryGroup = document.getElementById('pulo-menubar-group');
+
+    if (langChanged && document.getElementById('pulo-settings-backdrop')) {
+      openSettingsModal();
+    }
+
+    const anchorBtn = findNavigationRowAnchor();
+    if (!anchorBtn) return;
+    const refBtnClass = anchorBtn.className || '';
+
+    if (primaryGroup && document.body.contains(primaryGroup)) {
+      const stopBtn = primaryGroup.querySelector('#pulo-menubar-stop-btn');
+      const settingsBtn = primaryGroup.querySelector('#pulo-menubar-btn');
+      const nextBtn = primaryGroup.querySelector('#pulo-menubar-next-btn');
+
+      if (stopBtn) {
+        stopBtn.textContent = '◉';
+        stopBtn.title = isWallpaperPaused ? dict.pauseActiveTooltip : dict.pauseTooltip;
+        stopBtn.classList.toggle('is-paused-active', isWallpaperPaused);
+        stopBtn.classList.toggle('is-running-active', !isWallpaperPaused);
+        stopBtn.setAttribute('aria-pressed', String(!isWallpaperPaused));
+      }
+
+      if (isAdmin) {
+        if (!settingsBtn) {
+          const btn = createSettingsButton(refBtnClass, dict);
+          if (nextBtn) {
+            primaryGroup.insertBefore(btn, nextBtn);
+          } else {
+            primaryGroup.appendChild(btn);
+          }
+        } else {
+          settingsBtn.setAttribute('data-pulo-plugin-btn', 'pulo-1day-1pic');
+          settingsBtn.setAttribute('data-pulo-order', String(PULO_PLUGIN_BTN_ORDER));
+          settingsBtn.disabled = isWallpaperPaused;
+          settingsBtn.hidden = isWallpaperPaused;
+          settingsBtn.classList.toggle('is-hidden-when-paused', isWallpaperPaused);
+          settingsBtn.title = dict.btnTooltip;
+          settingsBtn.onclick = (e) => {
+            if (isWallpaperPaused) {
+              e.preventDefault();
+              e.stopPropagation();
+              return;
+            }
+            openSettingsModal();
+          };
+          const labelSpan = settingsBtn.querySelector('.pulo-btn-label-text');
+          if (labelSpan) {
+            labelSpan.textContent = dict.btnLabel;
+          } else {
+            settingsBtn.textContent = dict.btnLabel;
+          }
+        }
+      } else if (settingsBtn) {
+        settingsBtn.remove();
+      }
+
+      if (nextBtn) {
+        nextBtn.textContent = '>>';
+        nextBtn.disabled = isWallpaperPaused;
+        nextBtn.hidden = isWallpaperPaused;
+        nextBtn.classList.toggle('is-hidden-when-paused', isWallpaperPaused);
+        nextBtn.title = dict.nextDayTooltip;
+      }
+
+      placePluginBtnInNavRow(primaryGroup, anchorBtn);
+      return;
+    }
+
+    const group = document.createElement('div');
+    group.id = 'pulo-menubar-group';
+    group.className = 'pulo-menubar-group';
+    group.setAttribute('data-pulo-plugin-btn', 'pulo-1day-1pic');
+    group.setAttribute('data-pulo-order', String(PULO_PLUGIN_BTN_ORDER));
+
+    const stopBtn = document.createElement('button');
+    stopBtn.id = 'pulo-menubar-stop-btn';
+    stopBtn.type = 'button';
+    stopBtn.className = (refBtnClass ? refBtnClass + ' ' : '') + 'pulo-menubar-injected pulo-menubar-subbtn pulo-menubar-toggle-btn ' + (isWallpaperPaused ? 'is-paused-active' : 'is-running-active');
+    stopBtn.textContent = '◉';
+    stopBtn.setAttribute('aria-pressed', String(!isWallpaperPaused));
+    stopBtn.title = isWallpaperPaused ? dict.pauseActiveTooltip : dict.pauseTooltip;
+    stopBtn.onclick = () => {
+      setWallpaperPausedState(!isWallpaperPaused);
+    };
+
+    group.appendChild(stopBtn);
+
+    if (isAdmin) {
+      const btn = createSettingsButton(refBtnClass, dict);
+      group.appendChild(btn);
+    }
+
+    const nextBtn = document.createElement('button');
+    nextBtn.id = 'pulo-menubar-next-btn';
+    nextBtn.type = 'button';
+    nextBtn.className = (refBtnClass ? refBtnClass + ' ' : '') + 'pulo-menubar-injected pulo-menubar-subbtn pulo-menubar-next-btn' + (isWallpaperPaused ? ' is-hidden-when-paused' : '');
+    nextBtn.textContent = '>>';
+    nextBtn.disabled = isWallpaperPaused;
+    nextBtn.hidden = isWallpaperPaused;
+    nextBtn.title = dict.nextDayTooltip;
+    nextBtn.onclick = async (e) => {
+      if (isWallpaperPaused) {
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
+      const nextDay = getNextPreviewDayNumber();
+      previewDayOverride = nextDay;
+      await switchToDayWallpaper(nextDay, false, true);
+    };
+
+    group.appendChild(nextBtn);
+
+    placePluginBtnInNavRow(group, anchorBtn);
+  }
+
+  if (window.HFS && typeof window.HFS.watchState === 'function') {
+    window.HFS.watchState('username', async () => {
+      if (!window.__pulo1DayActive) return;
+      if (!hasLoggedInUser()) {
+        verifiedAdminFromBackend = false;
+        verifiedAdminUsername = '';
+        removeCurrentDeviceConnection();
+        syncMenuBarButton();
+        syncConfigFromHfs(true);
+        return;
+      }
+      await refreshBackendState();
+      if (!hasAdminPermission()) {
+        removeCurrentDeviceConnection();
+      } else {
+        reportCurrentDeviceConnection();
+      }
+      syncMenuBarButton();
+      setTimeout(syncMenuBarButton, 150);
+    });
+
+    window.HFS.watchState('lang', () => {
+      if (!window.__pulo1DayActive) return;
+      syncMenuBarButton();
+      setTimeout(syncMenuBarButton, 100);
+    });
+  }
+
+  let menuWatchTimer = null;
+  const menuDomObserver = new MutationObserver(() => {
+    if (!window.__pulo1DayActive) return;
+    clearTimeout(menuWatchTimer);
+    menuWatchTimer = setTimeout(() => {
+      syncMenuBarButton();
+    }, 80);
+  });
+
+  const langPollInterval = setInterval(() => {
+    if (!window.__pulo1DayActive) return;
+    const detected = detectCurrentLang();
+    if (detected !== currentLang) {
+      syncMenuBarButton();
+    }
+  }, 500);
+
+  function startMenuBarWatcher() {
+    if (!window.__pulo1DayActive) return;
+    const target = document.getElementById('root') || document.body;
+    if (target) {
+      menuDomObserver.observe(target, { childList: true, subtree: true, characterData: true });
+    }
+    menuDomObserver.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['lang']
+    });
+  }
+
+  function buildPluginSwitchSignature(data) {
+    if (!data || typeof data !== 'object') return '';
+    return JSON.stringify({
+      activePlugin: data.activePlugin || '',
+      enabledPlugins: Array.isArray(data.enabledPlugins) ? data.enabledPlugins : []
+    });
+  }
+
+  function buildConfigSignature(cfg) {
+    if (!cfg || typeof cfg !== 'object') return '';
+    const keys = Object.keys(cfg).sort();
+    const normalized = {};
+    for (const k of keys) {
+      normalized[k] = cfg[k];
+    }
+    return JSON.stringify(normalized);
+  }
+
+  async function checkPluginAndConfigUpdates() {
+    if (!window.__pulo1DayActive || isPluginReloading || document.hidden) return;
+    if (!window.HFS || typeof window.HFS.customRestCall !== 'function') return;
+
+    try {
+      const res = await window.HFS.customRestCall('getState');
+      if (!window.__pulo1DayActive || !res || typeof res !== 'object') return;
+
+      const nextSwitchSig = buildPluginSwitchSignature(res);
+      if (nextSwitchSig) {
+        if (pluginSwitchSignature === null) {
+          pluginSwitchSignature = nextSwitchSig;
+        } else if (nextSwitchSig !== pluginSwitchSignature) {
+          isPluginReloading = true;
+          if (pluginWatchTimer) {
+            clearInterval(pluginWatchTimer);
+            pluginWatchTimer = null;
+          }
+          window.location.reload();
+          return;
+        }
+      }
+
+      if (res.config && typeof res.config === 'object') {
+        const nextCfgSig = buildConfigSignature(res.config);
+        if (configSignature === null) {
+          configSignature = nextCfgSig;
+        } else if (nextCfgSig !== configSignature) {
+          configSignature = nextCfgSig;
+          if (document.getElementById('pulo-settings-backdrop')) {
+            pendingRemoteConfig = res.config;
+          } else {
+            applyRemoteConfigNow(res.config);
+          }
+        }
+      }
+    } catch (e) {}
+  }
+
+  function startPluginAndConfigWatcher() {
+    if (pluginWatchTimer) return;
+    checkPluginAndConfigUpdates();
+    pluginWatchTimer = setInterval(checkPluginAndConfigUpdates, 2000);
+  }
+
+  const handleVisibilityChange = () => {
+    if (!window.__pulo1DayActive) return;
+    if (!document.hidden) {
+      if (previewDayOverride === null && !isWallpaperPaused) {
+        const today = getTodayDayOfMonth();
+        if (today !== activeRequestedDay) {
+          switchToDayWallpaper(today, false, false);
+        }
+      }
+      checkPluginAndConfigUpdates();
+      reportCurrentDeviceConnection();
+    }
+  };
+
+  const handleResize = () => {
+    if (!window.__pulo1DayActive) return;
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => {
+      syncConfigFromHfs(false);
+      const nowMobile = isMobileDevice();
+      const crossedBreakpoint = nowMobile !== lastMobileState;
+      lastMobileState = nowMobile;
+      updateCurrentWallpaper(crossedBreakpoint);
+      if (!isWallpaperPaused) {
+        autoMeasureThemeExposure();
+      }
+      syncMenuBarButton();
+      if (document.getElementById('pulo-settings-backdrop')) {
+        openSettingsModal();
+      }
+    }, 250);
+  };
+
+  const handlePageHide = () => {
+    removeCurrentDeviceConnection();
+  };
+
+  window.__pulo1DayDeactivate = function() {
+    window.__pulo1DayActive = false;
+    window.__hfsWallpaperEngineInitialized = false;
+    wallpaperSystemStarted = false;
+    isWallpaperPaused = false;
+
+    clearInterval(midnightCheckTimer);
+    clearTimeout(pauseCleanupTimer);
+    clearInterval(deviceHeartbeatTimer);
+    clearTimeout(resizeTimer);
+    clearInterval(langPollInterval);
+    clearTimeout(menuWatchTimer);
+    clearInterval(pluginWatchTimer);
+    midnightCheckTimer = null;
+    deviceHeartbeatTimer = null;
+    pluginWatchTimer = null;
+    pendingRemoteConfig = null;
+
+    if (themeObserver) {
+      themeObserver.disconnect();
+      themeObserver = null;
+    }
+    if (menuDomObserver) {
+      menuDomObserver.disconnect();
+    }
+
+    document.removeEventListener('visibilitychange', handleVisibilityChange);
+    window.removeEventListener('pagehide', handlePageHide);
+    window.removeEventListener('resize', handleResize);
+
+    for (const val of imageCache.values()) {
+      if (val && val.rotatedBlobUrl) {
+        URL.revokeObjectURL(val.rotatedBlobUrl);
+      }
+    }
+    imageCache.clear();
+    currentDisplayedDay = -1;
+    activeRequestedDay = -1;
+    previewDayOverride = null;
+    pendingDayRequest = null;
+
+    if (layer1 && layer1.parentNode) layer1.parentNode.removeChild(layer1);
+    if (layer2 && layer2.parentNode) layer2.parentNode.removeChild(layer2);
+    if (overlayEl && overlayEl.parentNode) overlayEl.parentNode.removeChild(overlayEl);
+    layer1 = null;
+    layer2 = null;
+    overlayEl = null;
+
+    document.querySelectorAll('.pulo-menubar-group, .pulo-menubar-injected').forEach(el => el.remove());
+    document.querySelectorAll('.pulo-menubar-host-row').forEach(el => el.classList.remove('pulo-menubar-host-row'));
+    const modal = document.getElementById('pulo-settings-backdrop');
+    if (modal) modal.remove();
+
+    document.documentElement.classList.remove('hfs-custom-dark-mode', 'pulo-paused-mode');
+    clearCustomContainerInlineStyles();
+  };
+
+  document.addEventListener('visibilitychange', handleVisibilityChange);
+  window.addEventListener('pagehide', handlePageHide);
+  window.addEventListener('resize', handleResize);
+
+  function bootstrapPlugin() {
+    if (!window.__pulo1DayActive) return;
+    syncConfigFromHfs(false);
+    initLayers();
+    startMenuBarWatcher();
+    syncMenuBarButton();
+    initWallpaperSystem();
+    setTimeout(startPluginAndConfigWatcher, 1000);
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', bootstrapPlugin, { once: true });
+  } else {
+    bootstrapPlugin();
+  }
+
+  reportCurrentDeviceConnection();
+  deviceHeartbeatTimer = setInterval(() => {
+    if (!window.__pulo1DayActive) return;
+    reportCurrentDeviceConnection();
+    if (hasAdminPermission() && document.getElementById('pulo-settings-backdrop')) {
+      refreshSettingsModalContent();
+    }
+  }, 5000);
+
+  window.addEventListener('storage', (e) => {
+    if (!window.__pulo1DayActive) return;
+    if (e.key === PAUSED_STORAGE_KEY) {
+      const nextPaused = readPersistedPausedState();
+      if (nextPaused !== isWallpaperPaused) {
+        setWallpaperPausedState(nextPaused);
+      }
+      return;
+    }
+    if (!hasAdminPermission()) return;
+    if (e.key === CONNECTED_DEVICES_KEY && document.getElementById('pulo-settings-backdrop')) {
+      refreshSettingsModalContent();
+    }
+  });
+
+  window.addEventListener('beforeunload', () => {
+    removeCurrentDeviceConnection();
+  });
+
+  window.addEventListener('load', () => {
+    if (!window.__pulo1DayActive) return;
+    if (!wallpaperSystemStarted) {
+      initWallpaperSystem();
+    }
+    setTimeout(() => {
+      if (!window.__pulo1DayActive) return;
+      syncConfigFromHfs(false);
+      if (!isWallpaperPaused) {
+        autoMeasureThemeExposure();
+      }
+      syncMenuBarButton();
+    }, 400);
+    setTimeout(() => {
+      if (!window.__pulo1DayActive) return;
+      if (!isWallpaperPaused) {
+        autoMeasureThemeExposure();
+      }
+      syncMenuBarButton();
+    }, 1200);
+    setTimeout(() => {
+      if (!window.__pulo1DayActive) return;
+      if (!isWallpaperPaused) {
+        autoMeasureThemeExposure();
+      }
+    }, 2500);
+  });
+})();
