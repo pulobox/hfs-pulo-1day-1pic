@@ -1,11 +1,11 @@
 // =========================================================================
-// 【pulo-1day-1pic（一日一圖 1~31 日・日期對應桌布引擎）】
+// 【pulo-1day-1pic（一日一圖 1~31 日・日期對應桌布引擎 v2.0）】
 // 互連配對：pulo-1day-1pic ⇄ pulo-desktop
 // 四組裝置參數完全獨立（desktop / phone / tablet / tv），各自擁有獨立鍵值與儲存
 // =========================================================================
 
-exports.description = "pulo-1day-1pic（一日一圖 1~31 日・日期對應桌布引擎 v1.0）"
-exports.version = 1.0
+exports.description = "pulo-1day-1pic（一日一圖 1~31 日・日期對應桌布引擎 v2.0）"
+exports.version = 2.0
 exports.apiRequired = 9.6
 exports.repo = "pulobox/hfs-pulo-1day-1pic"
 exports.config = {
