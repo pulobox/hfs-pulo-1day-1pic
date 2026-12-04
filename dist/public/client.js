@@ -1,5 +1,5 @@
 // =========================================================================
-// 【pulo-1day-1pic（一日一圖 1~31 日・日期對應桌布引擎）】
+// 【pulo-1day-1pic（一日一圖 1~31 日・日期對應桌布引擎 v2.0）】
 // 互連配對：pulo-1day-1pic ⇄ pulo-desktop
 // 四組裝置參數完全獨立（desktop / phone / tablet / tv），各自擁有獨立鍵值與儲存
 // =========================================================================
@@ -1574,80 +1574,14 @@
     return btn.parentElement;
   }
 
+  // 直接固定插入在容器最開頭，避免每次 DOM 變動都重新計算座標與搬移造成抖動
   function placePluginBtnInNavRow(groupEl, anchorBtn) {
     if (!groupEl || !anchorBtn) return;
     const rowContainer = findRowContainerForButton(anchorBtn) || anchorBtn.parentElement;
     if (!rowContainer) return;
 
-    rowContainer.classList.add('pulo-menubar-host-row');
-
-    const rowButtons = Array.from(rowContainer.querySelectorAll('button, a')).filter(el => {
-      if (isPluginInjectedBtn(el) || !isVisibleElement(el)) return false;
-      const r = el.getBoundingClientRect();
-      return r.width > 0 && r.height > 0;
-    });
-
-    let firstNativeBtn = anchorBtn;
-    let minLeft = Infinity;
-    for (const b of rowButtons) {
-      const left = b.getBoundingClientRect().left;
-      if (left < minLeft) {
-        minLeft = left;
-        firstNativeBtn = b;
-      }
-    }
-
-    let insertTarget = firstNativeBtn;
-    while (insertTarget && insertTarget.parentElement && insertTarget.parentElement !== rowContainer) {
-      insertTarget = insertTarget.parentElement;
-    }
-
-    if (insertTarget && insertTarget.parentElement === rowContainer) {
-      if (insertTarget.previousElementSibling !== groupEl) {
-        insertTarget.insertAdjacentElement('beforebegin', groupEl);
-      }
-    } else if (rowContainer.firstElementChild !== groupEl) {
+    if (groupEl.parentElement !== rowContainer || rowContainer.firstElementChild !== groupEl) {
       rowContainer.insertAdjacentElement('afterbegin', groupEl);
-    }
-
-    moveDirectoryStatsToFarRight(rowContainer);
-  }
-
-  function isDirectoryStatsElement(el) {
-    if (!el || isPluginInjectedBtn(el)) return false;
-    if (el.matches('button, a, input, select, textarea')) return false;
-    if (el.querySelector('button, a, input, select, textarea')) return false;
-    const text = (el.textContent || '').trim();
-    if (!text || text.length > 40) return false;
-    return /(?:^|\s)\d+\s*(?:個資料夾|個檔案|項|folder|folders|file|files|item|items)/i.test(text);
-  }
-
-  function moveDirectoryStatsToFarRight(refContainer) {
-    const searchRoots = [];
-    if (refContainer) searchRoots.push(refContainer);
-    if (refContainer && refContainer.parentElement) searchRoots.push(refContainer.parentElement);
-    const topHeader = refContainer ? refContainer.closest('header, #menu-bar, .menu-bar, .top-bar, #top-bar, nav') : null;
-    if (topHeader && !searchRoots.includes(topHeader)) searchRoots.push(topHeader);
-
-    for (const root of searchRoots) {
-      const statsEl = Array.from(root.querySelectorAll('div, span, p, small')).find(el => {
-        if (!isVisibleElement(el) || !isDirectoryStatsElement(el)) return false;
-        const rect = el.getBoundingClientRect();
-        return rect.top >= 0 && rect.top < 180;
-      });
-      if (statsEl) {
-        statsEl.classList.add('pulo-dir-stats-right');
-        statsEl.style.setProperty('margin-left', 'auto', 'important');
-        statsEl.style.setProperty('white-space', 'nowrap', 'important');
-        const parent = statsEl.parentElement;
-        if (parent && parent.lastElementChild !== statsEl) {
-          const parentStyle = window.getComputedStyle(parent);
-          if (parentStyle.display === 'flex' || parentStyle.display === 'inline-flex') {
-            parent.appendChild(statsEl);
-          }
-        }
-        break;
-      }
     }
   }
 
@@ -1720,11 +1654,15 @@
       const nextBtn = primaryGroup.querySelector('#pulo-menubar-next-btn');
 
       if (stopBtn) {
-        stopBtn.textContent = '◉';
-        stopBtn.title = isWallpaperPaused ? dict.pauseActiveTooltip : dict.pauseTooltip;
+        if (stopBtn.textContent !== '◉') stopBtn.textContent = '◉';
+        const nextStopTitle = isWallpaperPaused ? dict.pauseActiveTooltip : dict.pauseTooltip;
+        if (stopBtn.title !== nextStopTitle) stopBtn.title = nextStopTitle;
         stopBtn.classList.toggle('is-paused-active', isWallpaperPaused);
         stopBtn.classList.toggle('is-running-active', !isWallpaperPaused);
-        stopBtn.setAttribute('aria-pressed', String(!isWallpaperPaused));
+        const nextPressed = String(!isWallpaperPaused);
+        if (stopBtn.getAttribute('aria-pressed') !== nextPressed) {
+          stopBtn.setAttribute('aria-pressed', nextPressed);
+        }
       }
 
       if (isAdmin) {
@@ -1736,24 +1674,20 @@
             primaryGroup.appendChild(btn);
           }
         } else {
-          settingsBtn.setAttribute('data-pulo-plugin-btn', 'pulo-1day-1pic');
-          settingsBtn.setAttribute('data-pulo-order', String(PULO_PLUGIN_BTN_ORDER));
-          settingsBtn.disabled = isWallpaperPaused;
-          settingsBtn.hidden = isWallpaperPaused;
+          if (settingsBtn.getAttribute('data-pulo-plugin-btn') !== 'pulo-1day-1pic') {
+            settingsBtn.setAttribute('data-pulo-plugin-btn', 'pulo-1day-1pic');
+          }
+          if (settingsBtn.getAttribute('data-pulo-order') !== String(PULO_PLUGIN_BTN_ORDER)) {
+            settingsBtn.setAttribute('data-pulo-order', String(PULO_PLUGIN_BTN_ORDER));
+          }
+          if (settingsBtn.disabled !== isWallpaperPaused) settingsBtn.disabled = isWallpaperPaused;
+          if (settingsBtn.hidden !== isWallpaperPaused) settingsBtn.hidden = isWallpaperPaused;
           settingsBtn.classList.toggle('is-hidden-when-paused', isWallpaperPaused);
-          settingsBtn.title = dict.btnTooltip;
-          settingsBtn.onclick = (e) => {
-            if (isWallpaperPaused) {
-              e.preventDefault();
-              e.stopPropagation();
-              return;
-            }
-            openSettingsModal();
-          };
+          if (settingsBtn.title !== dict.btnTooltip) settingsBtn.title = dict.btnTooltip;
           const labelSpan = settingsBtn.querySelector('.pulo-btn-label-text');
           if (labelSpan) {
-            labelSpan.textContent = dict.btnLabel;
-          } else {
+            if (labelSpan.textContent !== dict.btnLabel) labelSpan.textContent = dict.btnLabel;
+          } else if (settingsBtn.textContent !== dict.btnLabel) {
             settingsBtn.textContent = dict.btnLabel;
           }
         }
@@ -1762,11 +1696,11 @@
       }
 
       if (nextBtn) {
-        nextBtn.textContent = '>>';
-        nextBtn.disabled = isWallpaperPaused;
-        nextBtn.hidden = isWallpaperPaused;
+        if (nextBtn.textContent !== '>>') nextBtn.textContent = '>>';
+        if (nextBtn.disabled !== isWallpaperPaused) nextBtn.disabled = isWallpaperPaused;
+        if (nextBtn.hidden !== isWallpaperPaused) nextBtn.hidden = isWallpaperPaused;
         nextBtn.classList.toggle('is-hidden-when-paused', isWallpaperPaused);
-        nextBtn.title = dict.nextDayTooltip;
+        if (nextBtn.title !== dict.nextDayTooltip) nextBtn.title = dict.nextDayTooltip;
       }
 
       placePluginBtnInNavRow(primaryGroup, anchorBtn);
@@ -1850,12 +1784,18 @@
   }
 
   let menuWatchTimer = null;
-  const menuDomObserver = new MutationObserver(() => {
+  const menuDomObserver = new MutationObserver((mutations) => {
     if (!window.__pulo1DayActive) return;
+    const isSelfOnly = mutations.every(m => {
+      const target = m.target && m.target.nodeType === 1 ? m.target : m.target && m.target.parentElement;
+      return target && (target.id === 'pulo-menubar-group' || Boolean(target.closest && target.closest('#pulo-menubar-group')));
+    });
+    if (isSelfOnly) return;
+
     clearTimeout(menuWatchTimer);
     menuWatchTimer = setTimeout(() => {
       syncMenuBarButton();
-    }, 80);
+    }, 120);
   });
 
   const langPollInterval = setInterval(() => {
@@ -1870,7 +1810,7 @@
     if (!window.__pulo1DayActive) return;
     const target = document.getElementById('root') || document.body;
     if (target) {
-      menuDomObserver.observe(target, { childList: true, subtree: true, characterData: true });
+      menuDomObserver.observe(target, { childList: true, subtree: true });
     }
     menuDomObserver.observe(document.documentElement, {
       attributes: true,
@@ -1969,7 +1909,7 @@
       }
       syncMenuBarButton();
       if (document.getElementById('pulo-settings-backdrop')) {
-        openSettingsModal();
+        refreshSettingsModalContent();
       }
     }, 250);
   };
