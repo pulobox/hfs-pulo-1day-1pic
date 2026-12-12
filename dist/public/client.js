@@ -24,7 +24,13 @@
   const CONNECTED_DEVICES_KEY = 'pulo_1day_connected_devices_v1';
   const DEVICE_TTL_MS = 20000;
   const CLIENT_INSTANCE_ID = 'pulo1d_inst_' + Math.random().toString(36).slice(2, 10) + '_' + Date.now().toString(36);
-  const PRESENCE_ENDPOINT = '/plugins/pulo-1day-1pic/presence';
+  function getHfsPrefixUrl() {
+    if (window.HFS && typeof window.HFS.prefixUrl === 'string') {
+      return window.HFS.prefixUrl.replace(/\/+$/, '');
+    }
+    return '';
+  }
+  const PRESENCE_ENDPOINT = `${getHfsPrefixUrl()}/plugins/pulo-1day-1pic/presence`;
   const VALID_CATS = ['desktop', 'phone', 'tablet', 'tv'];
 
   function formatParamValue(val) {
@@ -372,7 +378,15 @@
   }
 
   let hfsCfg = readMergedConfig();
-  let folder = hfsCfg.folder || '/~/plugins/pulo-1day-1pic/images/';
+  function resolvePluginFolderUrl(rawFolder) {
+    const prefix = getHfsPrefixUrl();
+    const base = rawFolder || '/~/plugins/pulo-1day-1pic/images/';
+    if (prefix && base.startsWith('/') && !base.startsWith(prefix + '/')) {
+      return prefix + base;
+    }
+    return base;
+  }
+  let folder = resolvePluginFolderUrl(hfsCfg.folder);
   let ext = hfsCfg.ext || '.webp';
 
   function readConnectedDevicesMap() {
@@ -753,7 +767,7 @@
   function syncConfigFromHfs(reMeasure = false) {
     if (!window.__pulo1DayActive) return;
     hfsCfg = readMergedConfig();
-    if (hfsCfg.folder) folder = hfsCfg.folder;
+    if (hfsCfg.folder) folder = resolvePluginFolderUrl(hfsCfg.folder);
     if (hfsCfg.ext) ext = hfsCfg.ext;
 
     const profile = getActiveDeviceProfile(hfsCfg);
@@ -1818,13 +1832,10 @@
     });
   }
 
-  function buildPluginSwitchSignature(data) {
-    if (!data || typeof data !== 'object') return '';
-    return JSON.stringify({
-      activePlugin: data.activePlugin || '',
-      enabledPlugins: Array.isArray(data.enabledPlugins) ? data.enabledPlugins : []
-    });
-  }
+  const SWITCH_STATE_STORAGE_KEY_1DAY = 'pulo_1day_last_enabled_plugins_v1';
+  let lastKnown1DayPluginsJson = null;
+  let candidate1DaySwitchSig = null;
+  let candidate1DaySwitchCount = 0;
 
   function buildConfigSignature(cfg) {
     if (!cfg || typeof cfg !== 'object') return '';
@@ -1836,20 +1847,187 @@
     return JSON.stringify(normalized);
   }
 
-  async function checkPluginAndConfigUpdates() {
-    if (!window.__pulo1DayActive || isPluginReloading || document.hidden) return;
-    if (!window.HFS || typeof window.HFS.customRestCall !== 'function') return;
+  function readSaved1DayPluginsJson() {
+    try {
+      const raw = sessionStorage.getItem(SWITCH_STATE_STORAGE_KEY_1DAY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) {
+          return JSON.stringify(parsed.map(String).sort());
+        }
+      }
+    } catch (e) {}
+    return null;
+  }
+
+  function writeSaved1DayPluginsJson(list) {
+    if (!Array.isArray(list)) return null;
+    const norm = JSON.stringify(list.map(String).sort());
+    try {
+      sessionStorage.setItem(SWITCH_STATE_STORAGE_KEY_1DAY, JSON.stringify(list.map(String).sort()));
+    } catch (e) {}
+    return norm;
+  }
+
+  async function probe1DayPluginReachable(pluginName) {
+    if (typeof fetch !== 'function') return null;
+    try {
+      const prefix = getHfsPrefixUrl();
+      const resp = await fetch(`${prefix}/plugins/${encodeURIComponent(pluginName)}/client.js?_=${Date.now()}`, {
+        method: 'HEAD',
+        cache: 'no-store',
+        credentials: 'same-origin'
+      });
+      return Boolean(resp && resp.ok);
+    } catch (e) {
+      return null;
+    }
+  }
+
+  async function collectPluginSwitchSnapshot() {
+    let cachedStateRes = null;
+    const collected = new Set();
+    let gotExplicitList = false;
+
+    if (window.HFS && typeof window.HFS.customRestCall === 'function') {
+      try {
+        const res = await window.HFS.customRestCall('getState');
+        cachedStateRes = res;
+        if (res && typeof res === 'object') {
+          if (typeof res.isAdmin === 'boolean' && window.__pulo1DayActive) {
+            verifiedAdminFromBackend = res.isAdmin;
+          }
+          if (typeof res.adminUsername === 'string' && window.__pulo1DayActive) {
+            verifiedAdminUsername = res.adminUsername.trim();
+          }
+          if (Array.isArray(res.enabledPlugins)) {
+            gotExplicitList = true;
+            res.enabledPlugins.map(String).filter(Boolean).forEach(x => collected.add(`en:${x}`));
+          }
+          if (typeof res.activePlugin === 'string' && res.activePlugin.trim()) {
+            collected.add(`activePlugin:${res.activePlugin.trim()}`);
+          }
+          if (Array.isArray(res.plugins)) {
+            gotExplicitList = true;
+            res.plugins
+              .filter(p => p && (p.enabled === true || p.state === 'running' || p.active === true))
+              .map(p => p.id || p.name || p.plugin)
+              .filter(Boolean)
+              .map(String)
+              .forEach(x => collected.add(`en:${x}`));
+          }
+        }
+      } catch (e) {}
+    }
 
     try {
-      const res = await window.HFS.customRestCall('getState');
-      if (!window.__pulo1DayActive || !res || typeof res !== 'object') return;
+      const hfsState = window.HFS && window.HFS.state;
+      if (hfsState && typeof hfsState === 'object') {
+        if (Array.isArray(hfsState.enabledPlugins)) {
+          gotExplicitList = true;
+          hfsState.enabledPlugins.map(String).filter(Boolean).forEach(x => collected.add(`en:${x}`));
+        }
+        if (typeof hfsState.activePlugin === 'string' && hfsState.activePlugin.trim()) {
+          collected.add(`activePlugin:${hfsState.activePlugin.trim()}`);
+        }
+        if (Array.isArray(hfsState.plugins)) {
+          gotExplicitList = true;
+          hfsState.plugins
+            .filter(p => p && (p.enabled === true || p.state === 'running' || p.active === true))
+            .map(p => p.id || p.name || p.plugin)
+            .filter(Boolean)
+            .map(String)
+            .forEach(x => collected.add(`en:${x}`));
+        }
+      }
+    } catch (e) {}
 
-      const nextSwitchSig = buildPluginSwitchSignature(res);
-      if (nextSwitchSig) {
-        if (pluginSwitchSignature === null) {
-          pluginSwitchSignature = nextSwitchSig;
-        } else if (nextSwitchSig !== pluginSwitchSignature) {
+    if (!gotExplicitList && typeof fetch === 'function') {
+      try {
+        const prefix = getHfsPrefixUrl();
+        const resp = await fetch(`${prefix}/~/api/plugins?_=${Date.now()}`, {
+          method: 'GET',
+          cache: 'no-store',
+          credentials: 'same-origin'
+        });
+        if (resp && resp.ok) {
+          const data = await resp.json();
+          if (Array.isArray(data)) {
+            gotExplicitList = true;
+            data
+              .filter(item => item && (item.enabled === true || item.state === 'running' || item.active === true))
+              .map(item => item.id || item.name || item.plugin)
+              .filter(Boolean)
+              .map(String)
+              .forEach(x => collected.add(`en:${x}`));
+          } else if (data && typeof data === 'object') {
+            if (Array.isArray(data.enabledPlugins)) {
+              gotExplicitList = true;
+              data.enabledPlugins.map(String).filter(Boolean).forEach(x => collected.add(`en:${x}`));
+            }
+            if (Array.isArray(data.plugins)) {
+              gotExplicitList = true;
+              data.plugins
+                .filter(p => p && (p.enabled === true || p.state === 'running' || p.active === true))
+                .map(p => p.id || p.name || p.plugin)
+                .filter(Boolean)
+                .map(String)
+                .forEach(x => collected.add(`en:${x}`));
+            }
+          }
+        }
+      } catch (e) {}
+    }
+
+    if (!gotExplicitList) {
+      for (const name of ['pulo-1day-1pic', 'pulo-desktop']) {
+        const reachable = await probe1DayPluginReachable(name);
+        if (reachable !== null) {
+          collected.add(`reach:${name}:${reachable ? 1 : 0}`);
+        }
+      }
+    }
+
+    const list = Array.from(collected);
+    const norm = JSON.stringify(list.slice().sort());
+    return { list, norm, gotExplicitList, stateRes: cachedStateRes };
+  }
+
+  async function checkPluginAndConfigUpdates() {
+    if (!window.__pulo1DayActive || isPluginReloading || document.hidden) return;
+
+    try {
+      const { list, norm, gotExplicitList, stateRes } = await collectPluginSwitchSnapshot();
+      if (!window.__pulo1DayActive) return;
+
+      if (lastKnown1DayPluginsJson === null) {
+        const saved = readSaved1DayPluginsJson();
+        if (saved && gotExplicitList && saved !== norm) {
+          candidate1DaySwitchSig = norm;
+          candidate1DaySwitchCount = 1;
+          lastKnown1DayPluginsJson = saved;
+        } else {
+          lastKnown1DayPluginsJson = norm;
+          if (gotExplicitList) {
+            writeSaved1DayPluginsJson(list);
+          }
+        }
+      } else if (norm !== lastKnown1DayPluginsJson) {
+        if (candidate1DaySwitchSig === norm) {
+          candidate1DaySwitchCount++;
+        } else {
+          candidate1DaySwitchSig = norm;
+          candidate1DaySwitchCount = 1;
+        }
+
+        if (candidate1DaySwitchCount >= 2) {
           isPluginReloading = true;
+          lastKnown1DayPluginsJson = norm;
+          candidate1DaySwitchSig = null;
+          candidate1DaySwitchCount = 0;
+          if (gotExplicitList) {
+            writeSaved1DayPluginsJson(list);
+          }
           if (pluginWatchTimer) {
             clearInterval(pluginWatchTimer);
             pluginWatchTimer = null;
@@ -1857,18 +2035,21 @@
           window.location.reload();
           return;
         }
+      } else {
+        candidate1DaySwitchSig = null;
+        candidate1DaySwitchCount = 0;
       }
 
-      if (res.config && typeof res.config === 'object') {
-        const nextCfgSig = buildConfigSignature(res.config);
+      if (stateRes && stateRes.config && typeof stateRes.config === 'object') {
+        const nextCfgSig = buildConfigSignature(stateRes.config);
         if (configSignature === null) {
           configSignature = nextCfgSig;
         } else if (nextCfgSig !== configSignature) {
           configSignature = nextCfgSig;
           if (document.getElementById('pulo-settings-backdrop')) {
-            pendingRemoteConfig = res.config;
+            pendingRemoteConfig = stateRes.config;
           } else {
-            applyRemoteConfigNow(res.config);
+            applyRemoteConfigNow(stateRes.config);
           }
         }
       }
@@ -1877,8 +2058,9 @@
 
   function startPluginAndConfigWatcher() {
     if (pluginWatchTimer) return;
+    lastKnown1DayPluginsJson = readSaved1DayPluginsJson();
     checkPluginAndConfigUpdates();
-    pluginWatchTimer = setInterval(checkPluginAndConfigUpdates, 2000);
+    pluginWatchTimer = setInterval(checkPluginAndConfigUpdates, 1500);
   }
 
   const handleVisibilityChange = () => {
@@ -1891,8 +2073,19 @@
         }
       }
       checkPluginAndConfigUpdates();
+      setTimeout(() => {
+        if (!document.hidden) checkPluginAndConfigUpdates();
+      }, 600);
       reportCurrentDeviceConnection();
     }
+  };
+
+  const handlePageShowOrFocus = () => {
+    if (!window.__pulo1DayActive || document.hidden) return;
+    setTimeout(checkPluginAndConfigUpdates, 80);
+    setTimeout(() => {
+      if (!document.hidden) checkPluginAndConfigUpdates();
+    }, 600);
   };
 
   const handleResize = () => {
@@ -1934,6 +2127,10 @@
     midnightCheckTimer = null;
     deviceHeartbeatTimer = null;
     pluginWatchTimer = null;
+    lastKnown1DayPluginsJson = null;
+    candidate1DaySwitchSig = null;
+    candidate1DaySwitchCount = 0;
+    isPluginReloading = false;
     pendingRemoteConfig = null;
 
     if (themeObserver) {
@@ -1945,6 +2142,8 @@
     }
 
     document.removeEventListener('visibilitychange', handleVisibilityChange);
+    window.removeEventListener('pageshow', handlePageShowOrFocus);
+    window.removeEventListener('focus', handlePageShowOrFocus);
     window.removeEventListener('pagehide', handlePageHide);
     window.removeEventListener('resize', handleResize);
 
@@ -1976,6 +2175,8 @@
   };
 
   document.addEventListener('visibilitychange', handleVisibilityChange);
+  window.addEventListener('pageshow', handlePageShowOrFocus);
+  window.addEventListener('focus', handlePageShowOrFocus, { passive: true });
   window.addEventListener('pagehide', handlePageHide);
   window.addEventListener('resize', handleResize);
 
@@ -1986,7 +2187,7 @@
     startMenuBarWatcher();
     syncMenuBarButton();
     initWallpaperSystem();
-    setTimeout(startPluginAndConfigWatcher, 1000);
+    setTimeout(startPluginAndConfigWatcher, 800);
   }
 
   if (document.readyState === 'loading') {
