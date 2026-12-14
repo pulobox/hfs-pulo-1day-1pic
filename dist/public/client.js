@@ -95,6 +95,10 @@
       resetBtn: '還原',
       saveBtn: '儲存',
       savingBtn: '...',
+      savedToast: '已成功寫入 HFS 3 全站設定！（各裝置重整皆生效）',
+      restoredToast: '已還原為目前 HFS 後台儲存的參數',
+      saveErrToast: '權限不足或儲存失敗',
+      netErrToast: '儲存至伺服器時發生錯誤',
       params: {
         overlayOpacity: '有黑底主題遮罩濃度',
         darkModeOverlayOpacity: '無黑底主題黑紗濃度',
@@ -132,6 +136,10 @@
       resetBtn: 'Reset',
       saveBtn: 'Save',
       savingBtn: '...',
+      savedToast: 'Saved to HFS 3 global settings! (Reload on devices to apply)',
+      restoredToast: 'Restored to saved HFS server settings',
+      saveErrToast: 'Permission denied or save failed',
+      netErrToast: 'Error saving settings to server',
       params: {
         overlayOpacity: 'Native Dark Overlay',
         darkModeOverlayOpacity: 'Auto Dark Overlay',
@@ -716,8 +724,7 @@
     }
 
     if (isWallpaperPaused) {
-      const openedModal = document.getElementById('pulo-settings-backdrop');
-      if (openedModal) openedModal.remove();
+      closeSettingsModal();
       const currentEl = activeLayer === 0 ? layer1 : layer2;
       if (layer1) layer1.style.opacity = '0';
       if (layer2) layer2.style.opacity = '0';
@@ -1246,14 +1253,78 @@
     syncConfigFromHfs(true);
   }
 
+  function showSaveToast(message, type = 'success') {
+    const text = String(message || '').trim();
+    if (!text) return;
+
+    if (window.HFS && typeof window.HFS.toast === 'function') {
+      window.HFS.toast(text, type);
+      return;
+    }
+
+    if (!document.body) return;
+    let container = document.querySelector('.toasts');
+    if (!container) {
+      container = document.createElement('div');
+      container.className = 'toasts';
+      document.body.appendChild(container);
+    }
+
+    const typeClass = type === 'success'
+      ? 'toast-success'
+      : type === 'error'
+        ? 'toast-error'
+        : type === 'warning'
+          ? 'toast-warning'
+          : 'toast-info';
+
+    const toastEl = document.createElement('div');
+    toastEl.className = `toast ${typeClass}`;
+
+    const msgEl = document.createElement('div');
+    msgEl.textContent = text;
+    toastEl.appendChild(msgEl);
+
+    container.appendChild(toastEl);
+
+    window.setTimeout(() => {
+      if (toastEl && toastEl.isConnected) {
+        toastEl.remove();
+      }
+    }, 3600);
+  }
+
+  let activeModalEscHandler = null;
+
+  function closeSettingsModal() {
+    if (activeModalEscHandler) {
+      document.removeEventListener('keydown', activeModalEscHandler);
+      activeModalEscHandler = null;
+    }
+    const existing = document.getElementById('pulo-settings-backdrop');
+    if (existing) {
+      existing.remove();
+    }
+    if (pendingRemoteConfig) {
+      const cfgToApply = pendingRemoteConfig;
+      pendingRemoteConfig = null;
+      applyRemoteConfigNow(cfgToApply);
+    }
+    if (previewDayOverride !== null) {
+      previewDayOverride = null;
+      if (!isWallpaperPaused) {
+        switchToDayWallpaper(getTodayDayOfMonth(), false, false);
+      }
+    }
+  }
+
   function openSettingsModal() {
     if (isSettingsModalOpening) return;
     isSettingsModalOpening = true;
     try {
       deactivateOtherWallpaperEngine();
       if (!window.__pulo1DayActive || !hasAdminPermission() || isWallpaperPaused) return;
-      const existing = document.getElementById('pulo-settings-backdrop');
-      if (existing) existing.remove();
+      closeSettingsModal();
 
       currentLang = detectCurrentLang();
       const dict = t();
@@ -1432,11 +1503,22 @@
           }
         });
         syncConfigFromHfs(true);
+        showSaveToast(dict.restoredToast, 'info');
       };
 
       footer.appendChild(nextDayBtn);
       footer.appendChild(backTodayBtn);
       footer.appendChild(resetBtn);
+
+      activeModalEscHandler = (e) => {
+        if (e.key === 'Escape' || e.key === 'Esc') {
+          if (!document.getElementById('pulo-settings-backdrop')) return;
+          e.preventDefault();
+          e.stopPropagation();
+          closeSettingsModal();
+        }
+      };
+      document.addEventListener('keydown', activeModalEscHandler);
 
       if (window.HFS && typeof window.HFS.customRestCall === 'function') {
         const saveServerBtn = document.createElement('button');
@@ -1460,34 +1542,26 @@
               configSignature = buildConfigSignature(latestServerOverrides);
               pendingRemoteConfig = null;
               syncConfigFromHfs(true);
+              showSaveToast(dict.savedToast, 'success');
+              closeSettingsModal();
+              return;
             }
+            showSaveToast((res && res.error) || dict.saveErrToast, 'error');
           } catch (err) {
+            showSaveToast(dict.netErrToast, 'error');
           } finally {
-            saveServerBtn.disabled = false;
-            saveServerBtn.textContent = dict.saveBtn;
+            if (document.getElementById('pulo-settings-backdrop')) {
+              saveServerBtn.disabled = false;
+              saveServerBtn.textContent = dict.saveBtn;
+            }
           }
         };
         footer.appendChild(saveServerBtn);
       }
 
-      const closeModal = async () => {
-        backdrop.remove();
-        if (pendingRemoteConfig) {
-          const cfgToApply = pendingRemoteConfig;
-          pendingRemoteConfig = null;
-          applyRemoteConfigNow(cfgToApply);
-        }
-        if (previewDayOverride !== null) {
-          previewDayOverride = null;
-          if (!isWallpaperPaused) {
-            await switchToDayWallpaper(getTodayDayOfMonth(), false, false);
-          }
-        }
-      };
-
-      closeBtn.onclick = closeModal;
+      closeBtn.onclick = closeSettingsModal;
       backdrop.addEventListener('click', (e) => {
-        if (e.target === backdrop) closeModal();
+        if (e.target === backdrop) closeSettingsModal();
       });
 
       modal.appendChild(header);
@@ -1637,8 +1711,7 @@
 
     if (!isAdmin) {
       clearAdminPreviewOverrides();
-      const openedModal = document.getElementById('pulo-settings-backdrop');
-      if (openedModal) openedModal.remove();
+      closeSettingsModal();
     }
 
     let primaryGroup = document.getElementById('pulo-menubar-group');
@@ -2167,8 +2240,7 @@
 
     document.querySelectorAll('.pulo-menubar-group, .pulo-menubar-injected').forEach(el => el.remove());
     document.querySelectorAll('.pulo-menubar-host-row').forEach(el => el.classList.remove('pulo-menubar-host-row'));
-    const modal = document.getElementById('pulo-settings-backdrop');
-    if (modal) modal.remove();
+    closeSettingsModal();
 
     document.documentElement.classList.remove('hfs-custom-dark-mode', 'pulo-paused-mode');
     clearCustomContainerInlineStyles();
