@@ -5,7 +5,7 @@
 // =========================================================================
 
 exports.description = "pulo-1day-1pic v3.0 - 一日一圖（1～31日日期對應桌布引擎） / One-Pic-Per-Day Wallpaper Engine v3.0"
-exports.version = 2.0
+exports.version = 3.0
 exports.apiRequired = 9.6
 exports.repo = "pulobox/hfs-pulo-1day-1pic"
 exports.config = {
