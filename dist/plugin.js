@@ -18,7 +18,7 @@ exports.config = {
         max: 1,
         step: 0.05,
         frontend: true,
-        helperText: '電腦端有自帶濃黑底主題時的黑紗遮罩透明度（預設 0.45）'
+        helperText: 'Dark overlay opacity on desktop with native dark themes (default: 0.45) / 電腦端有自帶濃黑底主題時的黑紗遮罩透明度（預設 0.45）'
     },
     darkModeOverlayOpacity: {
         label: '電腦端無黑底主題黑紗濃度 / Desktop Auto Dark Overlay (0~1)',
@@ -28,7 +28,7 @@ exports.config = {
         max: 1,
         step: 0.05,
         frontend: true,
-        helperText: '電腦端無自帶濃黑底主題時的黑紗遮罩濃度（預設 0.72）'
+        helperText: 'Dark veil opacity on desktop without native dark themes (default: 0.72) / 電腦端無自帶濃黑底主題時的黑紗遮罩濃度（預設 0.72）'
     },
     darkModeOpacity: {
         label: '電腦端無黑底面板暗化濃度 / Desktop Panel Dimming (0~1)',
@@ -38,7 +38,7 @@ exports.config = {
         max: 1,
         step: 0.05,
         frontend: true,
-        helperText: '電腦端無自帶濃黑底主題時，#root / .app / main 的黑色半透明濃度（預設 0.45）'
+        helperText: 'Base #root / .app / main dimming on desktop without native dark themes (default: 0.45) / 電腦端無自帶濃黑底主題時，#root / .app / main 的黑色半透明濃度（預設 0.45）'
     },
 
     // 2. 手機端（phone）獨立參數
@@ -50,7 +50,7 @@ exports.config = {
         max: 1,
         step: 0.05,
         frontend: true,
-        helperText: '手機端有自帶濃黑底主題時的黑紗遮罩濃度（預設 0.52）'
+        helperText: 'Dark overlay opacity on phone with native dark themes (default: 0.52) / 手機端有自帶濃黑底主題時的黑紗遮罩濃度（預設 0.52）'
     },
     mobileDarkOverlayOpacity: {
         label: '手機端無黑底強效黑紗濃度 / Phone Auto Dark Overlay (0~1)',
@@ -60,7 +60,7 @@ exports.config = {
         max: 1,
         step: 0.05,
         frontend: true,
-        helperText: '手機端無自帶濃黑底主題時的強效黑紗濃度（預設 0.82）'
+        helperText: 'Strong dark veil opacity on phone without native dark themes (default: 0.82) / 手機端無自帶濃黑底主題時的強效黑紗濃度（預設 0.82）'
     },
     mobileContainerOpacity: {
         label: '手機端無黑底面板暗化濃度 / Phone Panel Dimming (0~1)',
@@ -70,7 +70,7 @@ exports.config = {
         max: 1,
         step: 0.05,
         frontend: true,
-        helperText: '手機端無自帶濃黑底主題時，#root / .app / main 的黑色半透明濃度（預設 0.55）'
+        helperText: 'Base #root / .app / main dimming on phone without native dark themes (default: 0.55) / 手機端無自帶濃黑底主題時，#root / .app / main 的黑色半透明濃度（預設 0.55）'
     },
 
     // 3. 平板端（tablet）獨立參數
@@ -82,7 +82,7 @@ exports.config = {
         max: 1,
         step: 0.05,
         frontend: true,
-        helperText: '平板端有自帶濃黑底主題時的黑紗遮罩透明度（預設 0.48）'
+        helperText: 'Dark overlay opacity on tablet with native dark themes (default: 0.48) / 平板端有自帶濃黑底主題時的黑紗遮罩透明度（預設 0.48）'
     },
     tabletDarkOverlayOpacity: {
         label: '平板端無黑底主題黑紗濃度 / Tablet Auto Dark Overlay (0~1)',
@@ -92,7 +92,7 @@ exports.config = {
         max: 1,
         step: 0.05,
         frontend: true,
-        helperText: '平板端無自帶濃黑底主題時的黑紗遮罩濃度（預設 0.75）'
+        helperText: 'Dark veil opacity on tablet without native dark themes (default: 0.75) / 平板端無自帶濃黑底主題時的黑紗遮罩濃度（預設 0.75）'
     },
     tabletContainerOpacity: {
         label: '平板端無黑底面板暗化濃度 / Tablet Panel Dimming (0~1)',
@@ -102,7 +102,7 @@ exports.config = {
         max: 1,
         step: 0.05,
         frontend: true,
-        helperText: '平板端無自帶濃黑底主題時，#root / .app / main 的黑色半透明濃度（預設 0.48）'
+        helperText: 'Base #root / .app / main dimming on tablet without native dark themes (default: 0.48) / 平板端無自帶濃黑底主題時，#root / .app / main 的黑色半透明濃度（預設 0.48）'
     },
 
     // 4. 電視端（tv）獨立參數
@@ -114,7 +114,7 @@ exports.config = {
         max: 1,
         step: 0.05,
         frontend: true,
-        helperText: '電視端有自帶濃黑底主題時的黑紗遮罩透明度（預設 0.45）'
+        helperText: 'Dark overlay opacity on TV with native dark themes (default: 0.45) / 電視端有自帶濃黑底主題時的黑紗遮罩透明度（預設 0.45）'
     },
     tvDarkOverlayOpacity: {
         label: '電視端無黑底主題黑紗濃度 / TV Auto Dark Overlay (0~1)',
@@ -124,7 +124,7 @@ exports.config = {
         max: 1,
         step: 0.05,
         frontend: true,
-        helperText: '電視端無自帶濃黑底主題時的黑紗遮罩濃度（預設 0.72）'
+        helperText: 'Dark veil opacity on TV without native dark themes (default: 0.72) / 電視端無自帶濃黑底主題時的黑紗遮罩濃度（預設 0.72）'
     },
     tvContainerOpacity: {
         label: '電視端無黑底面板暗化濃度 / TV Panel Dimming (0~1)',
@@ -134,7 +134,7 @@ exports.config = {
         max: 1,
         step: 0.05,
         frontend: true,
-        helperText: '電視端無自帶濃黑底主題時，#root / .app / main 的黑色半透明濃度（預設 0.45）'
+        helperText: 'Base #root / .app / main dimming on TV without native dark themes (default: 0.45) / 電視端無自帶濃黑底主題時，#root / .app / main 的黑色半透明濃度（預設 0.45）'
     }
 }
 
@@ -288,10 +288,10 @@ exports.init = api => {
 
     function handleSaveConfig(params, ctx) {
         if (!checkIsAdmin(ctx)) {
-            return { ok: false, error: '權限不足：僅限已登入具備 HFS 後台管理權限的帳號可修改設定' }
+            return { ok: false, error: 'Permission denied: admin login required / 權限不足：僅限已登入具備 HFS 後台管理權限的帳號可修改設定' }
         }
         if (!params || typeof params !== 'object') {
-            return { ok: false, error: '無效的參數格式' }
+            return { ok: false, error: 'Invalid parameters / 無效的參數格式' }
         }
         for (const key of allowedKeys) {
             if (params[key] !== undefined && Number.isFinite(Number(params[key]))) {
