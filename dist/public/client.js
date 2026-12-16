@@ -2323,4 +2323,41 @@
       }
     }, 2500);
   });
+
+/* =========================================================================
+   * 連動中英語系即時同步補丁（pulo-1day-1pic）
+   * ========================================================================= */
+  if (I18N && I18N.en) {
+    if (I18N.en.btnLabel === '日影') I18N.en.btnLabel = 'Daily';
+    if (I18N.en.modalTitle === '日影') I18N.en.modalTitle = 'One-Pic-Per-Day Settings';
+  }
+
+  const __pulo1DayOrigSyncMenuBarButton = typeof syncMenuBarButton === 'function' ? syncMenuBarButton : null;
+  if (__pulo1DayOrigSyncMenuBarButton) {
+    syncMenuBarButton = function patched1DaySyncMenuBarButton() {
+      __pulo1DayOrigSyncMenuBarButton();
+      if (!window.__pulo1DayActive) return;
+
+      const dict = t();
+      const settingsBtn = document.getElementById('pulo-menubar-btn');
+      if (settingsBtn) {
+        const labelSpan = settingsBtn.querySelector('.pulo-btn-label-text');
+        if (labelSpan && labelSpan.textContent !== dict.btnLabel) {
+          labelSpan.textContent = dict.btnLabel;
+        }
+        if (settingsBtn.title !== dict.btnTooltip) {
+          settingsBtn.title = dict.btnTooltip;
+        }
+      }
+
+      const nextBtn = document.getElementById('pulo-menubar-next-btn');
+      if (nextBtn) {
+        const nextTitle = isWallpaperPaused ? dict.nextDayDisabledTooltip : dict.nextDayTooltip;
+        if (nextBtn.title !== nextTitle) {
+          nextBtn.title = nextTitle;
+        }
+      }
+    };
+  }
+
 })();
