@@ -1,4 +1,4 @@
-/* 一日一圖（1~31日）-「日影 全主題通用自動測光版 v2.0」 */
+/* 一日一圖（1~31日）-「日影 全主題通用自動測光版 v3.0」 */
 *, *::before, *::after {
   box-sizing: border-box;
 }
@@ -158,6 +158,7 @@ header, nav, .header, .navbar, .top-bar, [role="banner"], [role="navigation"] {
   font-size: 15px;
   font-weight: 600;
   letter-spacing: 0.3px;
+  overflow-wrap: anywhere;
 }
 
 .pulo-modal-env {
