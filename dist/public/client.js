@@ -115,14 +115,14 @@
       }
     },
     en: {
-      btnLabel: '日影',
+      btnLabel: 'Daily',
       btnTooltip: 'Daily Wallpaper Settings',
       btnDisabledTooltip: 'Paused',
       pauseTooltip: 'Pause Wallpaper',
       pauseActiveTooltip: 'Resume Wallpaper',
       nextDayTooltip: 'Preview Next Day',
       nextDayDisabledTooltip: 'Paused',
-      modalTitle: '日影',
+      modalTitle: 'One-Pic-Per-Day Settings',
       closeTitle: '✕',
       envMobile: 'Mobile',
       envTablet: 'Tablet',
@@ -157,45 +157,73 @@
     }
   };
 
+  function normalizeLangTag(raw) {
+    const lower = String(raw || '').trim().toLowerCase();
+    if (!lower) return null;
+    if (lower.startsWith('zh')) return 'zh';
+    if (lower.startsWith('en')) return 'en';
+    return null;
+  }
+
   function detectCurrentLang() {
+    if (window.HFS && window.HFS.state && window.HFS.state.lang) {
+      const fromState = normalizeLangTag(window.HFS.state.lang);
+      if (fromState) return fromState;
+    }
+
+    if (document.documentElement && document.documentElement.lang) {
+      const fromHtml = normalizeLangTag(document.documentElement.lang);
+      if (fromHtml) return fromHtml;
+    }
+
+    try {
+      const rawSettings = localStorage.getItem('hfs_settings');
+      if (rawSettings) {
+        const parsed = JSON.parse(rawSettings);
+        if (parsed && typeof parsed === 'object') {
+          const fromCfg = normalizeLangTag(parsed.lang || parsed.locale || parsed.language);
+          if (fromCfg) return fromCfg;
+          if (parsed.disableTranslation === true) return 'en';
+        }
+      }
+    } catch (e) {}
+
     if (window.HFS && typeof window.HFS.t === 'function') {
       try {
         const probeOptions = String(window.HFS.t('Options', 'Options') || '').trim();
         const probeLogin = String(window.HFS.t('Login', 'Login') || '').trim();
-        if (probeOptions === 'Options' || probeLogin === 'Login') {
-          return 'en';
-        }
         if (/[一-龥]/.test(probeOptions) || /[一-龥]/.test(probeLogin)) {
           return 'zh';
+        }
+        if (/^(Options|Login|Logout|Upload|Search)$/i.test(probeOptions) || /^(Options|Login|Logout|Upload|Search)$/i.test(probeLogin)) {
+          return 'en';
         }
       } catch (e) {}
     }
 
-    const buttons = Array.from(document.querySelectorAll('button')).filter(
-      b => !b.closest('#pulo-settings-backdrop') && !b.classList.contains('pulo-menubar-injected')
-    );
-    for (const btn of buttons) {
-      const txt = (btn.textContent || '').trim();
-      if (/^(Options|Login|Logout|Admin|Upload)$/i.test(txt)) return 'en';
-      if (/^(選項|登入|登出|管理|上傳)$/.test(txt)) return 'zh';
-    }
+    const visibleText = Array.from(document.querySelectorAll('header, nav, [role="banner"], [role="navigation"], button, a, label, h1, h2, h3, p, span'))
+      .filter(el => {
+        if (!el || !el.isConnected) return false;
+        if (el.closest('#pulo-menubar-group, #pulo-settings-backdrop')) return false;
+        if (el.children && el.children.length > 8) return false;
+        const style = window.getComputedStyle(el);
+        if (style.display === 'none' || style.visibility === 'hidden') return false;
+        const rect = el.getBoundingClientRect();
+        return rect.width > 0 && rect.height > 0 && rect.top < window.innerHeight * 0.65;
+      })
+      .map(el => (el.textContent || '').trim())
+      .filter(t => t.length > 0 && t.length <= 160)
+      .join(' ');
 
-    let langCode = '';
-    if (window.HFS && window.HFS.state && window.HFS.state.lang) {
-      langCode = String(window.HFS.state.lang);
+    if (/\b\d+\s+files?\b|\b\d+\s+folders?\b|\b(Options|Login|Logout|Upload|Search)\b/i.test(visibleText)) {
+      return 'en';
     }
-    if (!langCode && document.documentElement && document.documentElement.lang) {
-      langCode = document.documentElement.lang;
-    }
-    if (!langCode) {
-      langCode = navigator.language || navigator.userLanguage || 'en';
-    }
-
-    const lower = langCode.toLowerCase();
-    if (lower.includes('zh-tw') || lower.includes('zh-hk') || lower.includes('zh-mo') || lower.includes('hant') || lower === 'zh') {
+    if (/\d+\s*個檔案|\d+\s*個資料夾|(選項|登入|登出|上傳|搜尋)/.test(visibleText)) {
       return 'zh';
     }
-    return 'en';
+
+    const fromNav = normalizeLangTag(navigator.language || navigator.userLanguage || '');
+    return fromNav || 'zh';
   }
 
   let currentLang = detectCurrentLang();
@@ -995,7 +1023,13 @@
           if (blob) {
             resolve(URL.createObjectURL(blob));
           } else {
-            resolve(null);
+            try {
+              canvas.toBlob((pngBlob) => {
+                resolve(pngBlob ? URL.createObjectURL(pngBlob) : null);
+              }, 'image/png');
+            } catch (e2) {
+              resolve(null);
+            }
           }
         }, 'image/webp', 0.92);
       } catch (e) {
@@ -1100,7 +1134,7 @@
           item.rotatedBlobUrl = await createRotatedImageBlobUrl(img);
           const currentEl = activeLayer === 0 ? layer1 : layer2;
           const useRotated = shouldRotatePortraitImage() && item.rotatedBlobUrl;
-          currentEl.style.backgroundImage = `url('${useRotated ? item.rotatedBlobUrl : item.url}')`;
+          currentEl.style.backgroundImage = `url("${String(useRotated ? item.rotatedBlobUrl : item.url).replace(/"/g, '%22')}")`;
         }
       };
       img.src = item.url;
@@ -1113,7 +1147,7 @@
       nextEl.style.transition = 'none';
       nextEl.style.opacity = isWallpaperPaused ? '0' : '1';
       nextEl.style.transform = 'scale(1.06)';
-      nextEl.style.backgroundImage = `url('${targetUrl}')`;
+      nextEl.style.backgroundImage = `url("${String(targetUrl).replace(/"/g, '%22')}")`;
       void nextEl.offsetWidth;
       nextEl.style.transition = '';
       nextEl.style.opacity = isWallpaperPaused ? '0' : '1';
@@ -1121,7 +1155,7 @@
       currentEl.style.opacity = '0';
       activeLayer = activeLayer === 0 ? 1 : 0;
     } else {
-      currentEl.style.backgroundImage = `url('${targetUrl}')`;
+      currentEl.style.backgroundImage = `url("${String(targetUrl).replace(/"/g, '%22')}")`;
     }
   }
 
@@ -1147,13 +1181,14 @@
       const allowRotate = shouldRotatePortraitImage();
       const targetUrl = (allowRotate && res.rotatedBlobUrl) || res.url;
 
-      if (instant || currentDisplayedDay === -1) {
+      if (instant) {
         currentDisplayedDay = res.num;
         activeLayer = 0;
+        layer2.style.opacity = '0';
         layer1.style.transition = 'none';
-        layer1.style.opacity = isWallpaperPaused ? '0' : '1';
         layer1.style.transform = 'scale(1)';
-        layer1.style.backgroundImage = `url('${targetUrl}')`;
+        layer1.style.backgroundImage = `url("${String(targetUrl).replace(/"/g, '%22')}")`;
+        layer1.style.opacity = isWallpaperPaused ? '0' : '1';
         void layer1.offsetWidth;
         layer1.style.transition = '';
         return;
@@ -1169,7 +1204,7 @@
       nextEl.style.transition = 'none';
       nextEl.style.opacity = '0';
       nextEl.style.transform = 'scale(1.08)';
-      nextEl.style.backgroundImage = `url('${targetUrl}')`;
+      nextEl.style.backgroundImage = `url("${String(targetUrl).replace(/"/g, '%22')}")`;
       void nextEl.offsetWidth;
 
       nextEl.style.transition = '';
@@ -1245,13 +1280,28 @@
 
     syncConfigFromHfs(false);
     initLayers();
+
+    const today = getTodayDayOfMonth();
+    const res = await loadDayWithFallback(today, true);
+    if (!window.__pulo1DayActive || !layer1) return;
+
+    if (res && res.success) {
+      currentDisplayedDay = res.num;
+      activeRequestedDay = res.num;
+      activeLayer = 0;
+      const allowRotate = shouldRotatePortraitImage();
+      const targetUrl = (allowRotate && res.rotatedBlobUrl) || res.url;
+      layer1.style.transition = 'none';
+      layer1.style.transform = 'scale(1)';
+      layer1.style.backgroundImage = `url("${String(targetUrl).replace(/"/g, '%22')}")`;
+      layer1.style.opacity = isWallpaperPaused ? '0' : '1';
+      void layer1.offsetWidth;
+      layer1.style.transition = '';
+    }
+
     if (!isWallpaperPaused) {
       autoMeasureThemeExposure();
     }
-
-    const today = getTodayDayOfMonth();
-    await switchToDayWallpaper(today, true, true);
-    if (!window.__pulo1DayActive) return;
 
     startMidnightWatcher();
   }
@@ -1919,8 +1969,8 @@
 
     window.HFS.watchState('lang', () => {
       if (!window.__pulo1DayActive) return;
-      syncMenuBarButton();
-      setTimeout(syncMenuBarButton, 100);
+      scheduleLangCheck(60);
+      startLangBurstCheck(3500);
     });
   }
 
@@ -1939,13 +1989,36 @@
     }, 120);
   });
 
-  const langPollInterval = setInterval(() => {
+  let langPollTimer = null;
+  let langBurstTimer = null;
+  function scheduleLangCheck(delay = 300) {
     if (!window.__pulo1DayActive) return;
-    const detected = detectCurrentLang();
-    if (detected !== currentLang) {
-      syncMenuBarButton();
-    }
-  }, 500);
+    clearTimeout(langPollTimer);
+    langPollTimer = setTimeout(() => {
+      if (!window.__pulo1DayActive) return;
+      const detected = detectCurrentLang();
+      if (detected !== currentLang) {
+        syncMenuBarButton();
+      }
+    }, delay);
+  }
+
+  function startLangBurstCheck(durationMs = 4500) {
+    if (!window.__pulo1DayActive) return;
+    clearInterval(langBurstTimer);
+    const startAt = Date.now();
+    langBurstTimer = setInterval(() => {
+      if (!window.__pulo1DayActive || Date.now() - startAt > durationMs) {
+        clearInterval(langBurstTimer);
+        langBurstTimer = null;
+        return;
+      }
+      const detected = detectCurrentLang();
+      if (detected !== currentLang) {
+        syncMenuBarButton();
+      }
+    }, 250);
+  }
 
   function startMenuBarWatcher() {
     if (!window.__pulo1DayActive) return;
@@ -2129,15 +2202,13 @@
 
       if (lastKnown1DayPluginsJson === null) {
         const saved = readSaved1DayPluginsJson();
-        if (saved && gotExplicitList && saved !== norm) {
-          candidate1DaySwitchSig = norm;
-          candidate1DaySwitchCount = 1;
-          lastKnown1DayPluginsJson = saved;
-        } else {
-          lastKnown1DayPluginsJson = norm;
-          if (gotExplicitList) {
-            writeSaved1DayPluginsJson(list);
-          }
+        lastKnown1DayPluginsJson = norm;
+        candidate1DaySwitchSig = null;
+        candidate1DaySwitchCount = 0;
+        if (gotExplicitList && saved !== norm) {
+          writeSaved1DayPluginsJson(list);
+        } else if (gotExplicitList) {
+          writeSaved1DayPluginsJson(list);
         }
       } else if (norm !== lastKnown1DayPluginsJson) {
         if (candidate1DaySwitchSig === norm) {
@@ -2239,7 +2310,12 @@
   };
 
   const handleStorageEvent = (e) => {
-    if (!window.__pulo1DayActive) return;
+    if (!window.__pulo1DayActive || !e) return;
+    if (e.key === 'hfs_settings') {
+      scheduleLangCheck(60);
+      startLangBurstCheck(3500);
+      return;
+    }
     if (e.key === PAUSED_STORAGE_KEY) {
       const nextPaused = readPersistedPausedState();
       if (nextPaused !== isWallpaperPaused) {
@@ -2257,6 +2333,12 @@
     removeCurrentDeviceConnection();
   };
 
+  const handleLangClickTrigger = () => {
+    if (!window.__pulo1DayActive) return;
+    scheduleLangCheck(180);
+    startLangBurstCheck(2500);
+  };
+
   window.__pulo1DayDeactivate = function() {
     window.__pulo1DayActive = false;
     window.__hfsWallpaperEngineInitialized = false;
@@ -2267,7 +2349,9 @@
     clearTimeout(pauseCleanupTimer);
     clearInterval(deviceHeartbeatTimer);
     clearTimeout(resizeTimer);
-    clearInterval(langPollInterval);
+    clearTimeout(langPollTimer);
+    clearTimeout(langBurstTimer);
+    langBurstTimer = null;
     clearTimeout(menuWatchTimer);
     clearInterval(pluginWatchTimer);
     midnightCheckTimer = null;
@@ -2287,6 +2371,8 @@
       menuDomObserver.disconnect();
     }
 
+    window.removeEventListener('mousedown', handleLangClickTrigger);
+    window.removeEventListener('click', handleLangClickTrigger);
     document.removeEventListener('visibilitychange', handleVisibilityChange);
     window.removeEventListener('pageshow', handlePageShowOrFocus);
     window.removeEventListener('focus', handlePageShowOrFocus);
@@ -2321,6 +2407,8 @@
     clearCustomContainerInlineStyles();
   };
 
+  window.addEventListener('mousedown', handleLangClickTrigger, { passive: true });
+  window.addEventListener('click', handleLangClickTrigger, { passive: true });
   document.addEventListener('visibilitychange', handleVisibilityChange);
   window.addEventListener('pageshow', handlePageShowOrFocus);
   window.addEventListener('focus', handlePageShowOrFocus, { passive: true });
@@ -2361,34 +2449,9 @@
     }
     setTimeout(() => {
       if (!window.__pulo1DayActive) return;
-      syncConfigFromHfs(false);
-      if (!isWallpaperPaused) {
-        autoMeasureThemeExposure();
-      }
       syncMenuBarButton();
     }, 400);
-    setTimeout(() => {
-      if (!window.__pulo1DayActive) return;
-      if (!isWallpaperPaused) {
-        autoMeasureThemeExposure();
-      }
-      syncMenuBarButton();
-    }, 1200);
-    setTimeout(() => {
-      if (!window.__pulo1DayActive) return;
-      if (!isWallpaperPaused) {
-        autoMeasureThemeExposure();
-      }
-    }, 2500);
   });
-
-/* =========================================================================
-   * 連動中英語系即時同步補丁（pulo-1day-1pic）
-   * ========================================================================= */
-  if (I18N && I18N.en) {
-    if (I18N.en.btnLabel === '日影') I18N.en.btnLabel = 'Daily';
-    if (I18N.en.modalTitle === '日影') I18N.en.modalTitle = 'One-Pic-Per-Day Settings';
-  }
 
   const __pulo1DayOrigSyncMenuBarButton = typeof syncMenuBarButton === 'function' ? syncMenuBarButton : null;
   if (__pulo1DayOrigSyncMenuBarButton) {
