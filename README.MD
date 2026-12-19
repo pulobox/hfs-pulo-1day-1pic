@@ -1,4 +1,4 @@
-# HFS 3 雙模式智慧桌布插件套件（流影浮光 & 一日一圖）/ Dual-Mode Smart Wallpaper Plugins for HFS 3
+# HFS 3 雙模式智慧桌布插件套件（流影浮光 & 日影浮光）/ Dual-Mode Smart Wallpaper Plugins for HFS 3
 
 ![預覽圖 1](screenshots/1.png)
 ![預覽圖 2](screenshots/2.png)
@@ -16,7 +16,7 @@
 
 1. **`pulo-desktop`（流影浮光・閒置動態輪播桌布引擎）**：於頁面閒置達設定秒數後自動隨機交叉淡入輪播桌布，支援數字編號批次探測、記憶體快取上限管理，並整合圖片亮度微調。
 
-2. **`pulo-1day-1pic`（一日一圖 1\~31 日・日期對應桌布引擎）**：依每月日期（`1`～`31` 號）自動對應顯示 `1.webp`～`31.webp`，跨午夜自動換日，若當日缺圖則自動向前順延遞補。
+2. **`pulo-1day-1pic`（日影浮光 1\~31 日・日期對應桌布引擎）**：依每月日期（`1`～`31` 號）自動對應顯示 `1.webp`～`31.webp`，跨午夜自動換日，若當日缺圖則自動向前順延遞補。
 
 ### 目錄
 
@@ -48,14 +48,14 @@
 
 ### 雙插件規格比較
 
-| 項目 | `pulo-desktop`（流影浮光） | `pulo-1day-1pic`（一日一圖） |
+| 項目 | `pulo-desktop`（流影浮光） | `pulo-1day-1pic`（日影浮光） |
 | ----- | ----- | ----- |
 | **版本** | `v2.0`（API 9.6+） | `v2.0`（API 9.6+） |
 | **換圖邏輯** | 閒置達設定秒數後，隨機交叉淡入輪播 | 依當日日期（`1`～`31` 日）顯示對應桌布，跨午夜自動換日 |
 | **圖片命名規則** | `1.webp`、`2.webp` … 連續數字編號（上限 `maxLimit`，預設 `200`） | `1.webp` ～ `31.webp`（若當日缺圖則自動向前順延遞補，最多 31 天） |
 | **圖片存放路徑** | `/~/plugins/pulo-desktop/public/images/` | `/~/plugins/pulo-1day-1pic/public/images/` |
 | **裝置與快取設定** | 支援四裝置獨立遮罩／暗化參數與各裝置記憶體快取上限 | 支援四裝置獨立遮罩／暗化參數（記憶體快取上限固定保留最近 4 張） |
-| **面板快捷操作** | 「切換下一張」即時測試轉場 | 「下一日」／「今日」預覽切換各日桌布 |
+| **面板快捷操作** | 「切換下一張」即時測試轉場 | 預覽切換各日桌布 |
 
 ### 目錄結構
 
@@ -71,7 +71,7 @@ hfs/
     │       ├── style.css          # 背景圖層、遮罩、工具列與調參面板樣式
     │       └── images/            # 放置 1.webp, 2.webp, ...（均來自 CC0）
     │
-    └── pulo-1day-1pic/            # 一日一圖插件
+    └── pulo-1day-1pic/            # 日影浮光插件
         ├── plugin.js              # 後端設定定義、權限驗證、presence 與插件狀態同步
         └── public/                # 前端靜態資源目錄
             ├── client.js          # 前端日期對應換圖、測光、自動旋轉與自動刷新
@@ -172,7 +172,7 @@ Dual-mode smart wallpaper and auto-exposure plugins for **HFS 3 (HTTP File Serve
 | **Image Naming** | Sequential numbers `1.webp`, `2.webp`, … up to `maxLimit` (default `200`) | Day numbers `1.webp` – `31.webp` (falls back to prior days if missing) |
 | **Image Directory** | `/~/plugins/pulo-desktop/public/images/` | `/~/plugins/pulo-1day-1pic/public/images/` |
 | **Device & Cache** | Independent per-device opacity/dimming & cache size limits | Independent per-device opacity/dimming (keeps up to 4 recent day images) |
-| **Modal Preview** | "Next Wallpaper" button to test transitions | "Next" and "Today" buttons to preview day wallpapers |
+| **Modal Preview** | "Next Wallpaper" button to test transitions | to preview day wallpapers |
 
 ### Directory Structure
 
