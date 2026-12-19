@@ -1,10 +1,10 @@
 // =========================================================================
-// 【pulo-1day-1pic（一日一圖 1~31 日・日期對應桌布引擎 v3.0）】
+// 【pulo-1day-1pic（日影浮光 1~31 日・日期對應桌布引擎 ）】
 // 互連配對：pulo-1day-1pic ⇄ pulo-desktop
 // 四組裝置參數完全獨立（desktop / phone / tablet / tv），各自擁有獨立鍵值與儲存
 // =========================================================================
 
-exports.description = "pulo-1day-1pic v3.0 - 一日一圖（1～31日日期對應桌布引擎） / One-Pic-Per-Day Wallpaper Engine v3.0"
+exports.description = "pulo-1day-1pic - 一日一圖（1～31日日期對應桌布引擎） / One-Pic-Per-Day Wallpaper Engine "
 exports.version = 3.0
 exports.apiRequired = 9.6
 exports.repo = "pulobox/hfs-pulo-1day-1pic"
@@ -139,11 +139,54 @@ exports.config = {
 }
 
 let isDisablingSibling = false
+const userDayMap = new Map() // username -> { day, rev, updatedAt }
 
 exports.init = api => {
     const pluginName = typeof api.getPluginName === 'function' ? api.getPluginName() : 'pulo-1day-1pic'
     const SIBLING_PLUGIN = 'pulo-desktop'
     const allowedKeys = Object.keys(exports.config)
+
+    function handleSyncDay(params, ctx) {
+        const { username } = getAdminUserInfo(ctx)
+        const fallbackUser = ctx && ctx.state ? String(api.getCurrentUsername(ctx) || '').trim() : ''
+        const activeUser = username || fallbackUser
+        if (!activeUser) {
+            return { ok: false, day: -1, rev: 0 }
+        }
+        const q = (params && typeof params === 'object') ? params : {}
+        const action = String(q.action || 'get')
+        let entry = userDayMap.get(activeUser) || { day: -1, rev: 0, updatedAt: 0 }
+        if (action === 'set') {
+            const dayNum = Number(q.day)
+            if (Number.isFinite(dayNum) && dayNum >= 1 && dayNum <= 31) {
+                const cleanDay = Math.floor(dayNum)
+                if (cleanDay !== entry.day) {
+                    entry = {
+                        day: cleanDay,
+                        rev: entry.rev + 1,
+                        updatedAt: Date.now()
+                    }
+                    userDayMap.set(activeUser, entry)
+                }
+            }
+        } else if (action === 'clear') {
+            if (entry.day !== -1) {
+                entry = {
+                    day: -1,
+                    rev: entry.rev + 1,
+                    updatedAt: Date.now()
+                }
+                userDayMap.set(activeUser, entry)
+            }
+        }
+        return {
+            ok: true,
+            username: activeUser,
+            day: entry.day,
+            rev: entry.rev,
+            updatedAt: entry.updatedAt
+        }
+    }
 
     function getAdminUserInfo(ctx) {
         if (!ctx || !ctx.state) return { isAdmin: false, username: '' }
@@ -326,12 +369,20 @@ exports.init = api => {
             pulo1Day_presence(params, ctx) {
                 return handlePresence(params, ctx)
             },
+            syncDay(params, ctx) {
+                return handleSyncDay(params, ctx)
+            },
             getState(params, ctx) {
                 const { isAdmin, username } = getAdminUserInfo(ctx)
+                const fallbackUser = ctx && ctx.state ? String(api.getCurrentUsername(ctx) || '').trim() : ''
+                const activeUser = username || fallbackUser
+                const dayEntry = activeUser ? (userDayMap.get(activeUser) || { day: -1, rev: 0 }) : { day: -1, rev: 0 }
                 return {
                     isAdmin,
                     adminUsername: username,
                     config: readLatestConfig(),
+                    dayNum: dayEntry.day,
+                    dayRev: dayEntry.rev,
                     activePlugin: pluginName,
                     siblingPlugin: SIBLING_PLUGIN,
                     enabledPlugins: getEnabledPluginsList(),
