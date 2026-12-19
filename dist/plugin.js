@@ -4,8 +4,8 @@
 // 四組裝置參數完全獨立（desktop / phone / tablet / tv），各自擁有獨立鍵值與儲存
 // =========================================================================
 
-exports.description = "pulo-1day-1pic - 一日一圖（1～31日日期對應桌布引擎） / One-Pic-Per-Day Wallpaper Engine "
-exports.version = 3.0
+exports.description = "pulo-1day-1pic - 日影浮光（1～31日日期對應桌布引擎） / One-Pic-Per-Day Wallpaper Engine "
+exports.version = 4.0
 exports.apiRequired = 9.6
 exports.repo = "pulobox/hfs-pulo-1day-1pic"
 exports.config = {
