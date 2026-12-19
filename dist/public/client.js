@@ -1,5 +1,5 @@
 // =========================================================================
-// 【pulo-1day-1pic（一日一圖 1~31 日・日期對應桌布引擎 v3.0）】
+// 【pulo-1day-1pic（日影浮光 1~31 日・日期對應桌布引擎）】
 // 互連配對：pulo-1day-1pic ⇄ pulo-desktop
 // 四組裝置參數完全獨立（desktop / phone / tablet / tv），各自擁有獨立鍵值與儲存
 // =========================================================================
@@ -81,7 +81,7 @@
       pauseActiveTooltip: '恢復日影桌布',
       nextDayTooltip: '切換下一日預覽',
       nextDayDisabledTooltip: '暫停中無法切換下一日',
-      modalTitle: '日影',
+      modalTitle: '✨ 日影浮光 — 後台管理員調參面板',
       closeTitle: '✕',
       envMobile: '手機端',
       envTablet: '平板端',
@@ -90,13 +90,9 @@
       baselineTag: '基準',
       connectedTag: '連線',
       activeTag: '生效中',
-      previewNextDayBtn: '下一日',
-      backTodayBtn: '今日',
-      resetBtn: '還原',
-      saveBtn: '儲存',
+      saveBtn: '儲存並離開',
       savingBtn: '...',
       savedToast: '已成功寫入 HFS 3 全站設定！（各裝置重整皆生效）',
-      restoredToast: '已還原為目前 HFS 後台儲存的參數',
       saveErrToast: '權限不足或儲存失敗',
       netErrToast: '儲存至伺服器時發生錯誤',
       params: {
@@ -122,7 +118,7 @@
       pauseActiveTooltip: 'Resume Wallpaper',
       nextDayTooltip: 'Preview Next Day',
       nextDayDisabledTooltip: 'Paused',
-      modalTitle: 'One-Pic-Per-Day Settings',
+      modalTitle: '✨ Daily Glow — Admin Tuning Panel',
       closeTitle: '✕',
       envMobile: 'Mobile',
       envTablet: 'Tablet',
@@ -131,13 +127,9 @@
       baselineTag: 'Baseline',
       connectedTag: 'Connected',
       activeTag: 'Active',
-      previewNextDayBtn: 'Next',
-      backTodayBtn: 'Today',
-      resetBtn: 'Reset',
-      saveBtn: 'Save',
+      saveBtn: 'Save & Exit',
       savingBtn: '...',
       savedToast: 'Saved to HFS 3 global settings! (Reload on devices to apply)',
-      restoredToast: 'Restored to saved HFS server settings',
       saveErrToast: 'Permission denied or save failed',
       netErrToast: 'Error saving settings to server',
       params: {
@@ -239,6 +231,44 @@
   let remoteConnectedDevices = [];
   let isSettingsModalOpening = false;
   let lastRenderedStateKey = '';
+  let lastSyncedDayRev = 0;
+  let pendingSyncedDay = null;
+
+  function reportSyncedDay(dayNum) {
+    if (!window.__pulo1DayActive || !hasLoggedInUser()) return;
+    if (!Number.isFinite(dayNum) || dayNum < 1 || dayNum > 31) return;
+    if (!window.HFS || typeof window.HFS.customRestCall !== 'function') return;
+    Promise.resolve(window.HFS.customRestCall('syncDay', { action: 'set', day: Math.floor(dayNum) }))
+      .then(res => {
+        if (res && res.ok && typeof res.rev === 'number' && res.rev > lastSyncedDayRev) {
+          lastSyncedDayRev = res.rev;
+        }
+      })
+      .catch(() => {});
+  }
+
+  async function applySyncedDayByNum(targetDay, targetRev) {
+    if (!window.__pulo1DayActive || !hasLoggedInUser() || isWallpaperPaused || !layer1 || !layer2) return;
+    if (!Number.isFinite(targetDay) || targetDay < 1 || targetDay > 31) return;
+    const cleanDay = Math.floor(targetDay);
+    if (cleanDay === currentDisplayedDay) {
+      if (typeof targetRev === 'number' && targetRev > lastSyncedDayRev) {
+        lastSyncedDayRev = targetRev;
+      }
+      pendingSyncedDay = null;
+      return;
+    }
+    if (isTransitioning) {
+      pendingSyncedDay = { day: cleanDay, rev: targetRev };
+      return;
+    }
+    if (typeof targetRev === 'number' && targetRev > lastSyncedDayRev) {
+      lastSyncedDayRev = targetRev;
+    }
+    pendingSyncedDay = null;
+    previewDayOverride = cleanDay;
+    await switchToDayWallpaper(cleanDay, false, true);
+  }
 
   const imageCache = new Map();
   let currentDisplayedDay = -1;
@@ -554,12 +584,6 @@
       }
     });
 
-    const nextDayBtn = backdrop.querySelector('#pulo-modal-next-day-btn');
-    if (nextDayBtn) nextDayBtn.textContent = dict.previewNextDayBtn;
-    const backTodayBtn = backdrop.querySelector('#pulo-modal-today-btn');
-    if (backTodayBtn) backTodayBtn.textContent = dict.backTodayBtn;
-    const resetBtn = backdrop.querySelector('#pulo-modal-reset-btn');
-    if (resetBtn) resetBtn.textContent = dict.resetBtn;
     const saveServerBtn = backdrop.querySelector('#pulo-modal-save-btn');
     if (saveServerBtn && !saveServerBtn.disabled) saveServerBtn.textContent = dict.saveBtn;
   }
@@ -1225,6 +1249,10 @@
           const nextReq = pendingDayRequest;
           pendingDayRequest = null;
           switchToDayWallpaper(nextReq.targetDay, nextReq.instant, nextReq.forceRetry);
+        } else if (pendingSyncedDay && pendingSyncedDay.day !== currentDisplayedDay && !isWallpaperPaused) {
+          const p = pendingSyncedDay;
+          pendingSyncedDay = null;
+          applySyncedDayByNum(p.day, p.rev);
         }
       }, 2520);
     } finally {
@@ -1288,6 +1316,7 @@
     if (res && res.success) {
       currentDisplayedDay = res.num;
       activeRequestedDay = res.num;
+      reportSyncedDay(currentDisplayedDay);
       activeLayer = 0;
       const allowRotate = shouldRotatePortraitImage();
       const targetUrl = (allowRotate && res.rotatedBlobUrl) || res.url;
@@ -1555,64 +1584,6 @@
 
       const footer = document.createElement('div');
       footer.className = 'pulo-modal-footer';
-
-      const updateEnvHeader = () => {
-        const envSpan = document.getElementById('pulo-modal-env-text');
-        if (envSpan) {
-          const { categories: latestCats, devices: latestDevs } = getActiveConnectedState();
-          envSpan.innerHTML = buildPresenceChipsHtml(dict, latestCats, latestDevs);
-        }
-      };
-
-      const nextDayBtn = document.createElement('button');
-      nextDayBtn.id = 'pulo-modal-next-day-btn';
-      nextDayBtn.type = 'button';
-      nextDayBtn.className = 'pulo-btn pulo-btn-secondary';
-      nextDayBtn.textContent = dict.previewNextDayBtn;
-      nextDayBtn.disabled = isWallpaperPaused;
-      nextDayBtn.onclick = async () => {
-        if (isWallpaperPaused) return;
-        const nextDay = getNextPreviewDayNumber();
-        previewDayOverride = nextDay;
-        await switchToDayWallpaper(nextDay, false, true);
-        updateEnvHeader();
-      };
-
-      const backTodayBtn = document.createElement('button');
-      backTodayBtn.id = 'pulo-modal-today-btn';
-      backTodayBtn.type = 'button';
-      backTodayBtn.className = 'pulo-btn pulo-btn-secondary';
-      backTodayBtn.textContent = dict.backTodayBtn;
-      backTodayBtn.disabled = isWallpaperPaused;
-      backTodayBtn.onclick = async () => {
-        if (isWallpaperPaused) return;
-        previewDayOverride = null;
-        await switchToDayWallpaper(getTodayDayOfMonth(), false, true);
-        updateEnvHeader();
-      };
-
-      const resetBtn = document.createElement('button');
-      resetBtn.id = 'pulo-modal-reset-btn';
-      resetBtn.type = 'button';
-      resetBtn.className = 'pulo-btn pulo-btn-secondary';
-      resetBtn.textContent = dict.resetBtn;
-      resetBtn.onclick = () => {
-        clearAdminPreviewOverrides();
-        const restored = readMergedConfig();
-        Object.keys(inputsMap).forEach(key => {
-          const { input, valBadge, def } = inputsMap[key];
-          input.value = String(restored[def.key]);
-          if (def.isSlider) {
-            valBadge.textContent = formatParamValue(restored[def.key]);
-          }
-        });
-        syncConfigFromHfs(true);
-        showSaveToast(dict.restoredToast, 'info');
-      };
-
-      footer.appendChild(nextDayBtn);
-      footer.appendChild(backTodayBtn);
-      footer.appendChild(resetBtn);
 
       activeModalEscHandler = (e) => {
         if (e.key === 'Escape' || e.key === 'Esc') {
@@ -1939,6 +1910,7 @@
       const nextDay = getNextPreviewDayNumber();
       previewDayOverride = nextDay;
       await switchToDayWallpaper(nextDay, false, true);
+      if (currentDisplayedDay > 0) reportSyncedDay(currentDisplayedDay);
     };
 
     group.appendChild(nextBtn);
@@ -2251,6 +2223,12 @@
           }
         }
       }
+
+      if (window.__pulo1DayActive && hasLoggedInUser() && stateRes && typeof stateRes.dayRev === 'number' && stateRes.dayNum >= 1 && stateRes.dayNum <= 31) {
+        if (stateRes.dayRev > lastSyncedDayRev || (stateRes.dayNum !== currentDisplayedDay && stateRes.dayRev >= lastSyncedDayRev)) {
+          applySyncedDayByNum(stateRes.dayNum, stateRes.dayRev);
+        }
+      }
     } catch (e) {}
   }
 
@@ -2258,7 +2236,7 @@
     if (pluginWatchTimer) return;
     lastKnown1DayPluginsJson = readSaved1DayPluginsJson();
     checkPluginAndConfigUpdates();
-    pluginWatchTimer = setInterval(checkPluginAndConfigUpdates, 1500);
+    pluginWatchTimer = setInterval(checkPluginAndConfigUpdates, 800);
   }
 
   const handleVisibilityChange = () => {
